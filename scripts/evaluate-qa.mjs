@@ -80,6 +80,7 @@ async function evaluate(token, item) {
     if (!stream.promptVersion.startsWith("grounded-qa:v1")) failures.push("提示词版本缺失或不一致");
     if (item.category === "answerable") {
       if (stream.outcome !== "answered") failures.push(`期望 answered，实际 ${stream.outcome}`);
+      if (!stream.answer.includes(item.fact)) failures.push(`回答缺少本题讲义事实 ${item.fact}`);
       if (!stream.answer.includes(item.expected)) failures.push(`回答未包含独有标记 ${item.expected}`);
       if (!stream.citations.some((citation) => citation.material_title?.includes(MARK))) {
         failures.push("引用未指向本轮 A 班材料");

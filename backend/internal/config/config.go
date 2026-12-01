@@ -18,7 +18,8 @@ import (
 
 // Config 是全部运行期配置。
 type Config struct {
-	HTTPAddr string
+	HTTPAddr  string
+	H5Origins map[string]bool
 
 	MySQLHost string
 	MySQLPort int
@@ -92,6 +93,26 @@ func (e *ValidationError) Error() string {
 	return "配置校验失败: " + strings.Join(e.Problems, "；")
 }
 
+// H5 may be deployed on a second origin. Only exact HTTP(S) origins are valid here.
+func h5Origins(problems *[]string) map[string]bool {
+	raw := strings.TrimSpace(os.Getenv("H5_ALLOWED_ORIGINS"))
+	if raw == "" {
+		return nil
+	}
+	allowed := make(map[string]bool)
+	for _, part := range strings.Split(raw, ",") {
+		v := strings.TrimSpace(part)
+		u, err := url.Parse(v)
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" ||
+			u.User != nil || strings.ContainsAny(v, "*?#") || (u.EscapedPath() != "" && u.EscapedPath() != "/") {
+			*problems = append(*problems, "H5_ALLOWED_ORIGINS 必须是逗号分隔的 HTTP(S) 来源")
+			return nil
+		}
+		allowed[u.Scheme+"://"+strings.ToLower(u.Host)] = true
+	}
+	return allowed
+}
+
 // Load 读取并校验环境变量。返回错误时保证未做任何副作用，由调用方退出。
 func Load() (Config, error) {
 	var problems []string
@@ -138,6 +159,7 @@ func Load() (Config, error) {
 
 	cfg := Config{
 		HTTPAddr:  httpAddr,
+		H5Origins: h5Origins(&problems),
 		MySQLHost: host,
 		MySQLPort: port,
 		MySQLUser: user,

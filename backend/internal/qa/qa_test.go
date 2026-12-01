@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/Corday-nkusky/team_project/backend/internal/llm"
@@ -14,7 +15,9 @@ import (
 )
 
 func TestRetrieveUsesExistingVectorCollection(t *testing.T) {
+	var embeddingCalls atomic.Int64
 	gateway := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		embeddingCalls.Add(1)
 		var req struct {
 			Input []string `json:"input"`
 		}
@@ -60,7 +63,19 @@ func TestRetrieveUsesExistingVectorCollection(t *testing.T) {
 
 			service := New(nil, qdrant.New(vectorStore.URL, ""), client, 4, 512, 64, 0.5, 0.4)
 			const question = "光栅校准"
+			before := embeddingCalls.Load()
+			kw, _ := service.rankScope(t.Context(), idx, 7, question, retrieval.QueryTerms(question), "keyword", nil)
+			if len(kw) != 1 || before != embeddingCalls.Load() {
+				t.Fatal("keyword search must not embed")
+			}
+
 			cites, status := service.retrieveFromIndex(context.Background(), idx, 7, question, retrieval.QueryTerms(question))
+			if tc.wantMatch {
+				semantic, state := service.rankScope(t.Context(), idx, 7, "optical calibration", []string{"optical", "calibration"}, "vector", []int64{9})
+				if state != VectorAvailable || len(semantic) != 1 || semantic[0].MaterialID != 9 || semantic[0].VectorScore == nil {
+					t.Fatalf("KS1 zero lexical overlap: state=%s, results=%v", state, semantic)
+				}
+			}
 			if status != tc.wantStatus || len(cites) != 1 || cites[0].MaterialID != 9 || cites[0].VectorMatch != tc.wantMatch {
 				t.Fatalf("status=%q citations=%+v, want %q and vector_match=%v", status, cites, tc.wantStatus, tc.wantMatch)
 			}

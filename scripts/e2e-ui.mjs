@@ -7,8 +7,9 @@
 //
 // 退出码即判定：全部通过 0，任一失败 1。
 
+import { workspaceStates } from './workspace-states.mjs'
 import { spawn } from 'node:child_process'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -362,15 +363,16 @@ async function main() {
            .then(() => true).catch(() => false)`,
       )
       ok('T3 教师上传材料后列表出现且状态「可检索」', uploaded)
-      ok('T3b 标题输入限制为 255 字并显示计数', await evaluate(`(() => {
-        const t = document.querySelector('#t');
-        t.focus();
-        t.select();
-        // 用真实编辑命令输入 300 字，验证浏览器按 maxLength 截断到 255。
-        document.execCommand('insertText', false, '长'.repeat(300));
-        return t.maxLength === 255 && [...t.value].length === 255 &&
-          /当前 255 字/.test(document.body.innerText);
-      })()`))
+      await evaluate(`window.__t.waitFor(() => {
+        const input = document.querySelector('#t')
+        const submit = window.__t.byText('button','上传文本')
+        return input && !input.disabled && !input.value && submit
+      }, 15000).then(() => {const t=document.querySelector('#t');t.focus();t.select()})`)
+      await send('Input.insertText', {text:'长'.repeat(300)})
+      ok('T3b 标题输入限制为 255 字并显示计数', await evaluate(`window.__t.waitFor(() => {
+        const t=document.querySelector('#t')
+        return t.maxLength===255 && [...t.value].length===255 && /当前 255 字/.test(document.body.innerText)
+      }, 3000).then(()=>true).catch(()=>false)`))
       await evaluate(`window.__t.setVal(document.querySelector('#t'), '')`)
 
       // T3c–T3g 材料阅读：从列表打开全文，Esc 关闭并归还焦点。
@@ -394,11 +396,12 @@ async function main() {
           length: content.innerText.length,
           whiteSpace: getComputedStyle(content).whiteSpace,
           hasHeader: !!document.querySelector('[role="dialog"] .reader-meta .status'),
+          textOnly: document.querySelector('.file-downloads')?.textContent.trim() === '仅有正文',
         };
       })()`)
       ok(
         'T3d 阅读面板展示超过 300 字的完整原文且按纯文本保留换行',
-        readerMeta && readerMeta.length > 300 && readerMeta.whiteSpace === 'pre-wrap' && readerMeta.hasHeader,
+        readerMeta && readerMeta.length > 300 && readerMeta.whiteSpace === 'pre-wrap' && readerMeta.hasHeader && readerMeta.textOnly,
         JSON.stringify(readerMeta),
       )
       // T4 流式问答 + 引用
@@ -407,7 +410,7 @@ async function main() {
       // 只问本轮独有尾注：历史文件也含「上传材料 / 界面验证」，长问题会让短旧片段挤占 topK。
       await evaluate(`window.__t.askQuestion(${JSON.stringify('尾注' + unique)})`)
       const streamed = await evaluate(
-        `window.__t.waitFor(() => document.querySelector('.answer') && document.querySelector('.answer').innerText.trim().length > 0)
+        `window.__t.waitFor(() => document.querySelector('.answer') && document.querySelector('.answer').innerText.trim().length > 0, 120000)
            .then(() => true).catch(() => false)`,
       )
       ok('T4 提问后回答以流式渲染出现', streamed)
@@ -492,6 +495,19 @@ async function main() {
       )
       ok('T9 通过真实文件选择框上传 .md 成功', fileUploaded)
       ok('T9b 上传请求 Content-Type 保留 multipart boundary', /^multipart\/form-data;\s*boundary=/.test(multipartCT), multipartCT)
+
+      // CDP 将浏览器下载发送至本轮专用目录，字节与同轮上传的本机文件逐一对照。
+      const downloadDir = join(userDataDir, 'verified-downloads')
+      mkdirSync(downloadDir)
+      await send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: downloadDir })
+      await evaluate(`window.__t.openReader(${JSON.stringify(uploadName)})`)
+      await evaluate(`window.__t.waitFor(() => document.querySelector('.file-downloads button'))`)
+      await evaluate(`document.querySelector('.file-downloads button').click()`)
+      const downloaded = join(downloadDir, uploadName)
+      for (let attempt = 0; attempt < 100 && !existsSync(downloaded); attempt++) await sleep(100)
+      ok('T9c MR3.1 阅读器按钮下载的原件文件名及字节一致',
+        existsSync(downloaded) && readFileSync(downloaded).equals(readFileSync(uploadPath)))
+      await evaluate(`document.querySelector('.reader-close').click()`)
 
       // T10 材料列表加载 / 错误 / 空 / 重试
       await evaluate(`window.__t.installFetchMock()`)
@@ -645,7 +661,7 @@ async function main() {
       // T16 教师运行观测：真实数据、加载、错误、空态；截图只保存真实数据页。
       await evaluate(`window.__t.byText('button', '运行观测').click()`)
       const obsReal = await evaluate(`window.__t.waitFor(() =>
-        document.querySelector('.obs-page') && document.querySelectorAll('.obs-card').length === 3 &&
+        document.querySelector('.obs-page') && document.querySelectorAll('.obs-card').length === 4 && !!document.querySelector('svg[aria-label*="每小时"]') &&
         document.body.innerText.includes('基础问答') && document.body.innerText.includes('接口 P95 与队列深度')
       ).then(() => true).catch(() => false)`)
       ok('T16a 教师观测页展示真实问答、错误率、P95 与队列', obsReal)
@@ -835,6 +851,28 @@ async function main() {
       await evaluate(`document.querySelector('.reader-close').click()`)
       await evaluate(`window.__t.waitFor(() => !document.querySelector('[role="dialog"]')).catch(() => false)`)
       await evaluate(`window.__t.restoreFetch()`)
+
+      await workspaceStates({ evaluate, send, base: BASE, ok })
+      await send('Page.navigate', { url: BASE + '/swagger.html' })
+      const docsOK = await evaluate(`(async () => {
+        const wait = async (fn) => {
+          const end = Date.now() + 15000;
+          while (Date.now() < end) { const value=fn(); if(value) return value; await new Promise(r=>setTimeout(r,100)); }
+          return null;
+        };
+        for(const [path,key] of [['/api/agents','items'],['/api/threads','items'],['/api/practices','items'],['/api/mcp/calls','items'],['/api/materials','materials']]){
+          const op = await wait(() => [...document.querySelectorAll('.opblock-get')].find(el => el.querySelector('.opblock-summary-path')?.dataset.path === path));
+          if (!op) return false;
+          op.querySelector('button.opblock-summary-control').click();
+          const edit = await wait(() => op.querySelector('.try-out__btn')); if (!edit) return false;
+          edit.click(); const execute=await wait(() => op.querySelector('button.execute')); if (!execute) return false;
+          execute.click();
+          const success=await wait(() => /200/.test(op.querySelector('.live-responses-table tbody .response-col_status')?.textContent || '') && op.querySelector('.live-responses-table')?.textContent.includes(key));
+          if(!success)return false;
+        }
+        return true;
+      })()`)
+      ok('T17 本机 Swagger 实际试调材料、助手、会话、作业和 MCP 留痕均返回 200', docsOK)
 
       console.log(`\n== 合计: ${passed} 通过, ${failed} 失败 ==`)
     } finally {

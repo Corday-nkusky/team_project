@@ -64,14 +64,18 @@ func (s *Server) handleAsk(w http.ResponseWriter, r *http.Request) {
 	sw := &sseWriter{w: w, f: flusher}
 
 	// 技能与工具：检索命中与未命中都加载，未命中分支仍展示技能状态（spec SK2 / MC3）。
-	askCtx := s.prepareAsk(ctx, c, req.Question)
+	session := toolSession{ID: "single-" + newRequestID(), Turn: 1}
+	if state, ok := ctx.Value(askAuditKey).(*askAuditState); ok {
+		state.sessionID = session.ID
+	}
+	askCtx := s.prepareAsk(ctx, c, req.Question, cites, session)
 	noteAskContext(ctx, askCtx)
 
 	if len(cites) == 0 {
 		// 未命中：固定文案 + no_evidence，不生成编造内容（R5.2 / R7.3）。
 		sw.event("meta", map[string]any{
 			"citations": []qa.Citation{}, "no_evidence": true, "vector_retrieval": vectorStatus,
-			"skill": askCtx.Active, "tool_calls": askCtx.ToolCalls, "prompt_version": askCtx.PromptVersion,
+			"skill": askCtx.Active, "tool_calls": askCtx.ToolCalls, "prompt_version": askCtx.PromptVersion, "tool_session_id": session.ID, "tool_mode": askCtx.ToolMode,
 		})
 		sw.event("delta", map[string]any{"text": qa.NoEvidenceText})
 		sw.event("done", map[string]any{"conversation_id": nil})
@@ -82,7 +86,7 @@ func (s *Server) handleAsk(w http.ResponseWriter, r *http.Request) {
 	// 调用事件先于正文推送（spec MC3.1）。
 	sw.event("meta", map[string]any{
 		"citations": cites, "no_evidence": false, "vector_retrieval": vectorStatus,
-		"skill": askCtx.Active, "tool_calls": askCtx.ToolCalls, "prompt_version": askCtx.PromptVersion,
+		"skill": askCtx.Active, "tool_calls": askCtx.ToolCalls, "prompt_version": askCtx.PromptVersion, "tool_session_id": session.ID, "tool_mode": askCtx.ToolMode,
 	})
 
 	filt := &citationFilter{max: len(cites)}
@@ -125,7 +129,12 @@ func (s *Server) handleAsk(w http.ResponseWriter, r *http.Request) {
 	interrupted := false
 	degraded := false
 
-	ch, err := s.qa.ChatStream(ctx, askCtx.System, userPrompt)
+	var ch <-chan qa.StreamEvent
+	if model, ok := s.qa.(toolModel); ok && askCtx.ToolMode != "" {
+		ch, err = model.StreamMessages(ctx, askCtx.Messages)
+	} else {
+		ch, err = s.qa.ChatStream(ctx, askCtx.System, userPrompt)
+	}
 	if err != nil {
 		degraded = true
 	} else {
@@ -257,7 +266,19 @@ func (s *Server) finishAsk(r *http.Request, sw *sseWriter, c auth.Claims,
 	// 落库成功才回执真实 id；失败仍发 done（回答已经给到客户端，不因归档失败回滚），
 	// 但 conversation_id 为 null 并记录 ERROR 日志（H3.2）。
 	var convID any
-	if id, err := s.rec.SaveConversation(ctx, c.UserID, c.ClassID, question, answer, payload); err != nil {
+	var id int64
+	if recorder, ok := s.rec.(interface {
+		SaveConversationWithSession(context.Context, int64, int64, string, string, []byte, string) (int64, error)
+	}); ok {
+		session := ""
+		if state, ok := ctx.Value(askAuditKey).(*askAuditState); ok {
+			session = state.sessionID
+		}
+		id, err = recorder.SaveConversationWithSession(ctx, c.UserID, c.ClassID, question, answer, payload, session)
+	} else {
+		id, err = s.rec.SaveConversation(ctx, c.UserID, c.ClassID, question, answer, payload)
+	}
+	if err != nil {
 		logServerError(r, "save_conversation", err)
 	} else {
 		convID = id

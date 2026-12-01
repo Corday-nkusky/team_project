@@ -236,3 +236,9 @@ git ls-remote --heads --tags origin
 仓库名保留 `team_project`：课程任务清单写的是「课题短名（小写字母与连字符）」，但教师已答复该名称不作为问题，故不再改名，也不列为待办。
 
 日常改动现在走分支与 PR：`git switch -c <change-name>` → 提交 → `gh pr create` → 另一位成员批准后合并。
+
+## 2026-12-01 新模块核查
+
+新增编排测试直接使用 Store 测试桩时，node scripts/check-layering.mjs 报告 tool_loop_test.go 不在访问白名单并退出 1。将测试文件登记为 Store 桩调用方、通过 qa 的工具消息类型消除传输层对 llm 的直接依赖，再次执行通过。普通生产文件仍受原规则约束。
+
+另外将专用无网关实例的 BENCH_MAX_P95_MS 临时设为 0.01，运行 python scripts/bench-practice.py --gate，退出 1。清除变量后同一命令退出 0，六组预算全部通过。未改变生产配置。

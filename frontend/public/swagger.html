@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>CampusClaw API 文档（Swagger）</title>
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/swagger-ui-dist@5/swagger-ui.css">
+  <link rel="stylesheet" href="/swagger/swagger-ui.css">
   <style>
     body { margin: 0; font-family: system-ui, "Microsoft YaHei", sans-serif; }
     #fallback { display: none; padding: 2rem; line-height: 1.8; }
@@ -19,15 +19,16 @@
   <div id="swagger-ui"></div>
   <div id="fallback">
     <h1>Swagger UI 未能加载</h1>
-    <p>本页从公共 CDN 加载 Swagger UI。当前环境无法访问 CDN 时，可直接打开
+    <p>文档资源暂时无法加载。可直接打开
       <a href="/openapi.json"><code>/openapi.json</code></a> 查看完整接口描述（路径、入参出参、错误码、是否需要登录），
       或运行 <code>python apitest/run_all.py</code> 用接口测试报告核对实际响应。</p>
   </div>
-  <script src="https://cdn.jsdelivr.net/npm/swagger-ui-dist@5/swagger-ui-bundle.js"
+  <script src="/swagger/swagger-ui-bundle.js"
           onerror="document.getElementById('fallback').style.display='block'"></script>
   <script>
     if (window.SwaggerUIBundle) {
       SwaggerUIBundle({
+        validatorUrl: null,
         url: '/openapi.json',
         dom_id: '#swagger-ui',
         deepLinking: true,
@@ -37,7 +38,7 @@
           // 从应用登录态读取令牌，便于在页面直接「Try it out」。
           try {
             var token = localStorage.getItem('cc_access');
-            if (token) req.headers['Authorization'] = 'Bearer ' + token;
+            if (token && new URL(req.url, location.href).origin === location.origin && new URL(req.url, location.href).pathname.startsWith('/api/')) req.headers['Authorization'] = 'Bearer ' + token;
           } catch (e) {}
           return req;
         }

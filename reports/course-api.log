@@ -1,0 +1,166 @@
+生成时间：2026-12-01T22:56:42 · 通过 165/165 · 目标 http://127.0.0.1:18080
+GET /api/agents requires authentication | PASS
+student GET /api/agents returns 200 | PASS | HTTP 200
+POST /api/agents requires authentication | PASS
+student POST /api/agents returns 403 | PASS | HTTP 403
+PATCH /api/agents/2147483647 requires authentication | PASS
+student PATCH /api/agents/2147483647 returns 403 | PASS | HTTP 403
+连接成功 | PASS
+技能保存成功且引用一致 | PASS
+MC6.1 引导工具成功且 meta 先于正文 | PASS
+meta.skill 标记启用 | PASS
+MC6.4 记录、学生消息与助手会话可对回 | PASS
+MC6.1 真实模型在同一候选集选择零调用 | PASS
+MC6.1 真实模型仅选中单位换算并成功 | PASS
+MC6.4 实际换算记录关联消息 | PASS
+MC6.3 断开后被拒并留记录 | PASS
+GET /api/audit requires authentication | PASS
+teacher GET /api/audit returns 200 | PASS | HTTP 200
+GET /api/conversations requires authentication | PASS
+student GET /api/conversations returns 200 | PASS | HTTP 200
+正确口令返回 200 | PASS | HTTP 200
+响应含 access_token | PASS
+响应含 user 与班级 | PASS
+错误口令返回 401 | PASS | HTTP 401
+错误口令不回令牌 | PASS
+退出后旧 refresh 无法续期 | PASS
+GET /api/materials requires authentication | PASS
+student GET /api/materials returns 200 | PASS | HTTP 200
+POST /api/materials requires authentication | PASS
+student POST /api/materials returns 403 | PASS | HTTP 403
+MR3.1 原文件名、下载字节与 SHA-256 一致 | PASS
+MR3.2 未登录、跨班与错误配对拒绝 | PASS
+MR3.3 重投文件不重复存原件 | PASS
+KS1.1 keyword 可从字符位置定位原文 | PASS
+KS1.1 vector 可从字符位置定位原文 | PASS
+KS1.1 省略模式与显式混合得到相同候选或依赖状态 | PASS
+KS1.1 hybrid 可从字符位置定位原文 | PASS
+KS1.3 不能搜出另一班的真实命中 | PASS
+KS1.2 空查询和非法模式 | PASS
+MR3.3 同文字不同 PDF 保留两份原件和一份索引任务 | PASS
+MR3.1 PDF 原字节、文件名和摘要 | PASS
+MR3.1 PDF 原字节、文件名和摘要 | PASS
+MR3.2 历史形态可阅读且没有虚构文件 | PASS
+KS1.3 独有词与伪造班级字段都返回空数组 | PASS
+KS1.3 独有词与伪造班级字段都返回空数组 | PASS
+GET /api/materials/2147483647 requires authentication | PASS
+student GET /api/materials/2147483647 returns 404 | PASS | HTTP 404
+GET /api/materials/2147483647/files/2147483647/download requires authentication | PASS
+student GET /api/materials/2147483647/files/2147483647/download returns 404 | PASS | HTTP 404
+POST /api/materials/2147483647/reindex requires authentication | PASS
+teacher POST /api/materials/2147483647/reindex returns 404 | PASS | HTTP 404
+教师可读 200 | PASS | HTTP 200
+返回 items 数组 | PASS
+学生 403 | PASS | HTTP 403
+非法 limit=abc 返回 400 | PASS | HTTP 400
+非法 limit=0 返回 400 | PASS | HTTP 400
+非法 limit=-1 返回 400 | PASS | HTTP 400
+GET /api/mcp/servers requires authentication | PASS
+teacher GET /api/mcp/servers returns 200 | PASS | HTTP 200
+登记服务 200 | PASS | HTTP 200 {"id":17,"name":"tools-da7c04eb","base_url":"http://mcp-server:8090","token_configured":true,"connected":false}
+只回 token_configured 布尔 | PASS
+响应不含令牌明文 | PASS
+返回服务 id | PASS
+连接成功 200 | PASS | HTTP 200 {"connected":true,"id":17,"tools":[{"name":"formula_hint","description":"当学生就某道题卡住、需要思路但不应直接给答案时使用；只返回分步解题线索，不含最终答案。不适用于要求核对具体材料事实的提问。","inputSchema":
+发现至少 2 个工具 | PASS | tools=2
+工具三项齐全 | PASS
+重复连接 200 | PASS
+重复连接工具数不翻倍 | PASS
+工具清单可读 | PASS
+断开 200 | PASS
+断开后清单为空 | PASS
+DELETE /api/mcp/servers/2147483647 requires authentication | PASS
+student DELETE /api/mcp/servers/2147483647 returns 403 | PASS | HTTP 403
+POST /api/mcp/servers/2147483647/connect requires authentication | PASS
+teacher POST /api/mcp/servers/2147483647/connect returns 404 | PASS | HTTP 404
+POST /api/mcp/servers/2147483647/disconnect requires authentication | PASS
+teacher POST /api/mcp/servers/2147483647/disconnect returns 404 | PASS | HTTP 404
+GET /api/mcp/servers/2147483647/tools requires authentication | PASS
+teacher GET /api/mcp/servers/2147483647/tools returns 404 | PASS | HTTP 404
+GET /api/me requires authentication | PASS
+student GET /api/me returns 200 | PASS | HTTP 200
+CD2.3 未登记的页面来源预检 403 | PASS
+CD2.3 获准 H5 预检 204 | PASS
+CD2.3 跨域仍需登录 | PASS
+CD2.3 获准 H5 带学生令牌读取本人 | PASS
+CD2.3 非业务方法 403 | PASS
+CD2.3 未登记请求头 403 | PASS
+GET /api/me/practice-submissions requires authentication | PASS
+student GET /api/me/practice-submissions returns 200 | PASS | HTTP 200
+GET /api/observability requires authentication | PASS
+teacher GET /api/observability returns 200 | PASS | HTTP 200
+GET /api/practice-jobs/00000000000000000000000000000000 requires authentication | PASS
+student GET /api/practice-jobs/00000000000000000000000000000000 returns 404 | PASS | HTTP 404
+GET /api/practice-submissions/2147483647 requires authentication | PASS
+student GET /api/practice-submissions/2147483647 returns 404 | PASS | HTTP 404
+PUT /api/practice-submissions/2147483647/correction requires authentication | PASS
+student PUT /api/practice-submissions/2147483647/correction returns 404 | PASS | HTTP 404
+POST /api/practice-submissions/2147483647/hint requires authentication | PASS
+student POST /api/practice-submissions/2147483647/hint returns 404 | PASS | HTTP 404
+PUT /api/practice-submissions/2147483647/score requires authentication | PASS
+student PUT /api/practice-submissions/2147483647/score returns 403 | PASS | HTTP 403
+GET /api/practices requires authentication | PASS
+student GET /api/practices returns 200 | PASS | HTTP 200
+MP1.2 出题权限、原文位置、截止时间 | PASS
+MP1.2 出题权限、原文位置、截止时间 | PASS
+MP1.2 出题权限、原文位置、截止时间 | PASS
+MP1.2 出题权限、原文位置、截止时间 | PASS
+MP1.1 原文关联、隐藏教师细则 | PASS
+MP2.3 学生页面能从本题读取自己的答卷 | PASS
+MP2.1 并发提交共用答卷与任务 | PASS
+MP2.2 不同原答冲突 | PASS
+MP2.3 答卷和任务归属 | PASS
+MP3.3 拒绝旧版、学生、外班改分 | PASS
+MP3.1 教师分优先，异步任务有终态 | PASS
+MP3.1 真实批改含有效分和逐字引文 | PASS | succeeded
+MP4.1 错因指回原文，教师细则不可见 | PASS
+MP4.1 真实错因技能生成引导问题 | PASS | 对照讲义中关于采样尺校准次数的要求，你的回答漏掉了什么关键信息？
+MP4.1 订正重试幂等并保留原答 | PASS
+MP4.2 他人不能订正 | PASS
+MP4.2 停用模型保留引导 | PASS
+CD1.1 教师筛选只读本班成员，学生禁止 | PASS
+CD1.1 拒绝无效时间和成员 | PASS
+CD1.1 来自真实批改的趋势与队列 | PASS
+GET /api/practices/2147483647 requires authentication | PASS
+student GET /api/practices/2147483647 returns 404 | PASS | HTTP 404
+GET /api/practices/2147483647/submissions requires authentication | PASS
+student GET /api/practices/2147483647/submissions returns 404 | PASS | HTTP 404
+POST /api/practices/2147483647/submissions requires authentication | PASS
+student POST /api/practices/2147483647/submissions returns 404 | PASS | HTTP 404
+轮转并拒绝重放 refresh | PASS
+未登录 401 | PASS | HTTP 401
+学生不能读取教师配置 | PASS | HTTP 403
+教师可读 | PASS
+返回 items 数组 | PASS
+教师保存技能 200 | PASS | HTTP 200 {"id":56,"name":"引导-8678a66c","kind":"solve_hint","enabled":true,"applies_when":"","instruction":"先问学生卡在哪一步，再给一个提示。","tool_refs":[],"version":1,"updat
+返回版本号 | PASS
+学生保存被拒 403 | PASS | HTTP 403
+非法工具引用 400 | PASS | HTTP 400
+错误码可读 | PASS
+关闭技能保存成功 | PASS
+version 递增 | PASS | version=2
+DELETE /api/skills/2147483647 requires authentication | PASS
+student DELETE /api/skills/2147483647 returns 403 | PASS | HTTP 403
+GET /api/tasks/00000000000000000000000000000000 requires authentication | PASS
+student GET /api/tasks/00000000000000000000000000000000 returns 404 | PASS | HTTP 404
+GET /api/threads requires authentication | PASS
+student GET /api/threads returns 200 | PASS | HTTP 200
+POST /api/threads requires authentication | PASS
+student POST /api/threads returns 400 | PASS | HTTP 400
+TA1.3 跨班绑定整笔回滚 | PASS
+TA1.3 学生禁写 | PASS
+TA1.1 学生只见助手名称和标识 | PASS
+H4.1 青栎首问和同句追问的数值、出处、助手 | PASS
+H4.4 重试只落一轮 | PASS
+H4.2 同班其他账号和跨班均不可读写 | PASS
+H4.1 蓝槐首问和同句追问的数值、出处、助手 | PASS
+H4.4 重试只落一轮 | PASS
+H4.2 同班其他账号和跨班均不可读写 | PASS
+H4.3 空材料绑定仍有回复并明确无讲义依据 | PASS
+H4.3 真实模型在资料落空时继续回答 | PASS
+TA1.1/H4.2 停用后可回看、禁止继续 | PASS
+GET /api/threads/2147483647/messages requires authentication | PASS
+student GET /api/threads/2147483647/messages returns 404 | PASS | HTTP 404
+POST /api/threads/2147483647/messages requires authentication | PASS
+student POST /api/threads/2147483647/messages returns 404 | PASS | HTTP 404
+免认证健康检查 | PASS

@@ -35,6 +35,9 @@ seed-data/biology/manifest.json
 .idea/
 .vscode/
 
+# 本地交给同伴的完整 Git 包从最终提交生成
+/reports/campusclaw-review.bundle
+
 # 接口测试的 HTML 报告（由 apitest/run_all.py 生成，不随作业提交）
 apitest/report.html
 __pycache__/

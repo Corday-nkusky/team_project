@@ -42,6 +42,7 @@ type MCPCall struct {
 	ActorName      string
 	ToolRef        string
 	Result         string
+	TurnID         int64
 	ConversationID string
 	Round          int
 	Detail         string
@@ -52,15 +53,19 @@ type MCPCall struct {
 // token 为空表示不改动既有令牌（避免列表回显后误清空）。
 func (s *Store) UpsertMCPServer(ctx context.Context, in MCPServer) (MCPServer, error) {
 	configured := in.AuthToken != ""
+	blob, e := s.sealToken(in.ClassID, in.Name, in.AuthToken)
+	if e != nil {
+		return MCPServer{}, e
+	}
 	_, err := s.DB.ExecContext(ctx, `
-		INSERT INTO mcp_servers (class_id,owner_id,name,base_url,auth_token,token_configured,connected,tools_json,last_error)
-		VALUES (?,?,?,?,?,?,0,NULL,'')
+		INSERT INTO mcp_servers (class_id,owner_id,name,base_url,auth_token,sealed_token,token_configured,connected,tools_json,last_error)
+		VALUES (?,?,?,?,'',?,?,0,NULL,'')
 		ON DUPLICATE KEY UPDATE
+		  sealed_token=IF(base_url=VALUES(base_url),COALESCE(VALUES(sealed_token),sealed_token),VALUES(sealed_token)),
+		  token_configured=(sealed_token IS NOT NULL),
 		  base_url=VALUES(base_url), owner_id=VALUES(owner_id),
-		  auth_token=IF(VALUES(auth_token)='',auth_token,VALUES(auth_token)),
-		  token_configured=IF(VALUES(auth_token)='',token_configured,VALUES(token_configured)),
 		  connected=0, tools_json=NULL, last_error=''`,
-		in.ClassID, in.OwnerID, in.Name, in.BaseURL, in.AuthToken, configured)
+		in.ClassID, in.OwnerID, in.Name, in.BaseURL, blob, configured)
 	if err != nil {
 		return MCPServer{}, fmt.Errorf("写入 MCP 服务失败: %w", err)
 	}
@@ -85,16 +90,17 @@ func (s *Store) GetMCPServerByID(ctx context.Context, classID, id int64) (MCPSer
 
 // GetMCPAuthToken 仅宿主调用工具时读取令牌明文；不进入任何响应或日志。
 func (s *Store) GetMCPAuthToken(ctx context.Context, classID, id int64) (string, error) {
-	var token string
+	var blob []byte
+	var name string
 	err := s.DB.QueryRowContext(ctx,
-		`SELECT auth_token FROM mcp_servers WHERE class_id=? AND id=?`, classID, id).Scan(&token)
+		`SELECT name,sealed_token FROM mcp_servers WHERE class_id=? AND id=?`, classID, id).Scan(&name, &blob)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", ErrNotFound
 	}
 	if err != nil {
 		return "", fmt.Errorf("读取令牌失败: %w", err)
 	}
-	return token, nil
+	return s.openToken(classID, name, blob)
 }
 
 // ListMCPServers 返回本班全部登记（不含令牌明文），id DESC。
@@ -176,9 +182,9 @@ func (s *Store) RecordMCPCall(ctx context.Context, in MCPCall) error {
 		in.Detail = in.Detail[:480]
 	}
 	_, err := s.DB.ExecContext(ctx, `
-		INSERT INTO mcp_tool_calls (class_id,actor_id,actor_name,tool_ref,result,conversation_id,round,detail)
-		VALUES (?,?,?,?,?,?,?,?)`,
-		in.ClassID, in.ActorID, in.ActorName, in.ToolRef, in.Result, in.ConversationID, in.Round, in.Detail)
+		INSERT INTO mcp_tool_calls (class_id,actor_id,actor_name,tool_ref,result,conversation_id,round,detail,turn_id)
+		VALUES (?,?,?,?,?,?,?,?,?)`,
+		in.ClassID, in.ActorID, in.ActorName, in.ToolRef, in.Result, in.ConversationID, in.Round, in.Detail, in.TurnID)
 	if err != nil {
 		return fmt.Errorf("写入调用记录失败: %w", err)
 	}
@@ -188,7 +194,7 @@ func (s *Store) RecordMCPCall(ctx context.Context, in MCPCall) error {
 // ListMCPCalls 返回本班调用记录，id DESC，limit 由调用方钳制 [1,50]。
 func (s *Store) ListMCPCalls(ctx context.Context, classID int64, limit int) ([]MCPCall, error) {
 	rows, err := s.DB.QueryContext(ctx, `
-		SELECT id,class_id,actor_id,actor_name,tool_ref,result,conversation_id,round,detail,
+		SELECT id,class_id,actor_id,actor_name,tool_ref,result,conversation_id,round,detail,COALESCE(turn_id,0),
 		       DATE_FORMAT(created_at,'%Y-%m-%dT%H:%i:%s.%fZ')
 		FROM mcp_tool_calls WHERE class_id=? ORDER BY id DESC LIMIT ?`, classID, limit)
 	if err != nil {
@@ -199,7 +205,7 @@ func (s *Store) ListMCPCalls(ctx context.Context, classID int64, limit int) ([]M
 	for rows.Next() {
 		var c MCPCall
 		if err := rows.Scan(&c.ID, &c.ClassID, &c.ActorID, &c.ActorName, &c.ToolRef, &c.Result,
-			&c.ConversationID, &c.Round, &c.Detail, &c.CreatedAt); err != nil {
+			&c.ConversationID, &c.Round, &c.Detail, &c.TurnID, &c.CreatedAt); err != nil {
 			return nil, fmt.Errorf("读取调用记录失败: %w", err)
 		}
 		out = append(out, c)

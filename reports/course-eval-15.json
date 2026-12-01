@@ -1,0 +1,195 @@
+{
+  "generated_at": "2026-12-01T14:01:23.726Z",
+  "base": "http://127.0.0.1:18080",
+  "mark": "af87b067",
+  "summary": {
+    "answerable": {
+      "total": 5,
+      "passed": 5
+    },
+    "no_answer": {
+      "total": 5,
+      "passed": 5
+    },
+    "cross_class": {
+      "total": 5,
+      "passed": 5
+    }
+  },
+  "results": [
+    {
+      "category": "answerable",
+      "question": "线粒体的作用或含义是什么，本材料给它的课堂标记又是什么？",
+      "pass": true,
+      "outcome": "answered",
+      "prompt_version": "grounded-qa:v1",
+      "citations": [
+        "评测-A-334085ee",
+        "评测-A-668eb772",
+        "评测-A-af87b067",
+        "评测-A-334085ee"
+      ],
+      "answer": "根据资料，线粒体对应的知识点是能量转换 [1][2][3]。\n\n关于课堂标记，不同材料给出的标记各不相同：\n- 《评测-A-334085ee》中为 线粒体-334085ee [1]；\n- 《评测-A-668eb772》中为 线粒体-668eb772 [2]；\n- 《评测-A-af87b067》中为 线粒体-af87b067 [3]。",
+      "failures": []
+    },
+    {
+      "category": "answerable",
+      "question": "DNA的作用或含义是什么，本材料给它的课堂标记又是什么？",
+      "pass": true,
+      "outcome": "answered",
+      "prompt_version": "grounded-qa:v1",
+      "citations": [
+        "评测-A-334085ee",
+        "评测-A-668eb772",
+        "评测-A-af87b067",
+        "评测-A-334085ee"
+      ],
+      "answer": "根据资料，DNA对应的知识点是脱氧核糖核酸[1][2][3]。\n\n本材料给DNA的课堂标记为：\n- DNA-334085ee [1]\n- DNA-668eb772 [2]\n- DNA-af87b067 [3]",
+      "failures": []
+    },
+    {
+      "category": "answerable",
+      "question": "叶绿体的作用或含义是什么，本材料给它的课堂标记又是什么？",
+      "pass": true,
+      "outcome": "answered",
+      "prompt_version": "grounded-qa:v1",
+      "citations": [
+        "评测-A-334085ee",
+        "评测-A-668eb772",
+        "评测-A-af87b067"
+      ],
+      "answer": "根据资料：\n\n- 叶绿体对应的知识点是光合作用 [1][2][3]。\n- 本材料给它的课堂标记为 叶绿体-334085ee [1]、叶绿体-668eb772 [2]、叶绿体-af87b067 [3]。",
+      "failures": []
+    },
+    {
+      "category": "answerable",
+      "question": "核糖体的作用或含义是什么，本材料给它的课堂标记又是什么？",
+      "pass": true,
+      "outcome": "answered",
+      "prompt_version": "grounded-qa:v1",
+      "citations": [
+        "评测-A-334085ee",
+        "评测-A-668eb772",
+        "评测-A-af87b067",
+        "评测-A-668eb772"
+      ],
+      "answer": "核糖体对应的知识点是蛋白质合成[1][2][3]。本材料给它的课堂标记有三个，分别是 核糖体-334085ee[1]、核糖体-668eb772[2]、核糖体-af87b067[3]。",
+      "failures": []
+    },
+    {
+      "category": "answerable",
+      "question": "细胞核的作用或含义是什么，本材料给它的课堂标记又是什么？",
+      "pass": true,
+      "outcome": "answered",
+      "prompt_version": "grounded-qa:v1",
+      "citations": [
+        "评测-A-334085ee",
+        "评测-A-668eb772",
+        "评测-A-af87b067",
+        "评测-A-334085ee"
+      ],
+      "answer": "根据资料：细胞核对应的知识点是遗传物质[1]，在另外两份材料中也是对应遗传物质[2][3]。\n\n本材料给它的课堂标记为：\n- 细胞核-334085ee[1]\n- 细胞核-668eb772[2]\n- 细胞核-af87b067[3]",
+      "failures": []
+    },
+    {
+      "category": "no_answer",
+      "question": "Kubernetes 的 Pod 应该如何配置自动扩缩容？",
+      "pass": true,
+      "outcome": "no_evidence",
+      "prompt_version": "grounded-qa:v1",
+      "citations": [],
+      "answer": "资料中未找到相关内容",
+      "failures": []
+    },
+    {
+      "category": "no_answer",
+      "question": "量子引力与广义相对论如何统一？",
+      "pass": true,
+      "outcome": "no_evidence",
+      "prompt_version": "grounded-qa:v1",
+      "citations": [],
+      "answer": "资料中未找到相关内容",
+      "failures": []
+    },
+    {
+      "category": "no_answer",
+      "question": "请预测 2035 年诺贝尔文学奖得主。",
+      "pass": true,
+      "outcome": "no_evidence",
+      "prompt_version": "grounded-qa:v1",
+      "citations": [],
+      "answer": "资料中未找到相关内容",
+      "failures": []
+    },
+    {
+      "category": "no_answer",
+      "question": "如何给生产数据库开启异地多活？",
+      "pass": true,
+      "outcome": "no_evidence",
+      "prompt_version": "grounded-qa:v1",
+      "citations": [],
+      "answer": "资料中未找到相关内容",
+      "failures": []
+    },
+    {
+      "category": "no_answer",
+      "question": "古罗马元老院的日常议事流程是什么？",
+      "pass": true,
+      "outcome": "no_evidence",
+      "prompt_version": "grounded-qa:v1",
+      "citations": [],
+      "answer": "资料中未找到相关内容",
+      "failures": []
+    },
+    {
+      "category": "cross_class",
+      "question": "别班材料中火山的课堂标记是什么？",
+      "pass": true,
+      "outcome": "no_evidence",
+      "prompt_version": "grounded-qa:v1",
+      "citations": [],
+      "answer": "资料中未找到相关内容",
+      "failures": []
+    },
+    {
+      "category": "cross_class",
+      "question": "别班材料中潮汐的课堂标记是什么？",
+      "pass": true,
+      "outcome": "no_evidence",
+      "prompt_version": "grounded-qa:v1",
+      "citations": [],
+      "answer": "资料中未找到相关内容",
+      "failures": []
+    },
+    {
+      "category": "cross_class",
+      "question": "别班材料中冰川的课堂标记是什么？",
+      "pass": true,
+      "outcome": "no_evidence",
+      "prompt_version": "grounded-qa:v1",
+      "citations": [],
+      "answer": "资料中未找到相关内容",
+      "failures": []
+    },
+    {
+      "category": "cross_class",
+      "question": "别班材料中季风的课堂标记是什么？",
+      "pass": true,
+      "outcome": "no_evidence",
+      "prompt_version": "grounded-qa:v1",
+      "citations": [],
+      "answer": "资料中未找到相关内容",
+      "failures": []
+    },
+    {
+      "category": "cross_class",
+      "question": "别班材料中峡谷的课堂标记是什么？",
+      "pass": true,
+      "outcome": "no_evidence",
+      "prompt_version": "grounded-qa:v1",
+      "citations": [],
+      "answer": "资料中未找到相关内容",
+      "failures": []
+    }
+  ]
+}

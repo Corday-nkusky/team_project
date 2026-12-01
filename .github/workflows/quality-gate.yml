@@ -12,6 +12,9 @@ on:
 jobs:
   check:
     name: check
+    env:
+      H5_ALLOWED_ORIGINS: http://localhost:18082
+      CORS_TEST_ORIGIN: http://localhost:18082
     runs-on: ubuntu-latest
     services:
       mysql:
@@ -46,6 +49,9 @@ jobs:
         run: npm run build
         working-directory: frontend
 
+      - name: Start isolated API test services
+        run: node scripts/up.mjs
+
       - name: make check
         run: make check
 
@@ -53,7 +59,7 @@ jobs:
         working-directory: backend
         env:
           MYSQL_TEST_ADDR: 127.0.0.1:${{ job.services.mysql.ports[3306] }}
-        run: go test -tags=mysqlintegration ./internal/store -run '^TestUploadRollbackAndRetry$' -count=1 -v
+        run: go test -tags=mysqlintegration ./internal/store -count=1 -v
 
       - name: Ask benchmark stream checks
         run: node --test scripts/bench-ask-stream.test.mjs

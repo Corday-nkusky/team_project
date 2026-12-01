@@ -29,7 +29,7 @@ git add -N SEC-RED-TEST.txt
 
 - 先 `git reset -q -- SEC-RED-TEST.txt` 撤销 intent-to-add，再删除 `SEC-RED-TEST.txt`。
 - 不改动任何业务代码；门禁本身的规则未放宽。
-- 提交定位：`git log --grep='修正三个验证脚本与令牌来源' --format='%h %s'`（本证据随该提交入库；自引用 hash 会随 amend 变化，故用可复核的提交信息定位）。
+- 修复提交 `5aafa5f`。可用 `git show --stat 5aafa5f` 查看脚本和验证记录。
 
 ## 绿屏：退出码 0
 
@@ -56,3 +56,7 @@ make check-security
 - 门禁在密钥明文出现在被跟踪文件时**确实会拦**（红屏证明），不是摆设。
 - 绿屏扫描 225 个已跟踪文件；红屏多出的 1 个是临时 intent-to-add 的 `SEC-RED-TEST.txt`，移除后回到 225，扫描口径未变。
 - 该实验不产生任何真实密钥，结束后 `git status` 无残留（已核验）。
+
+## 本轮作业性能门禁
+
+在隔离实例将 BENCH_MAX_P95_MS 设置为 0.01，运行 `python scripts/bench-practice.py --gate`，结果退出 1。清除变量后同一命令退出 0。测试不计批改算力，只测作业入队、查询及检索。[实测压测](practice-bench.json)

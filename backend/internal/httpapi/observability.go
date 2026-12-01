@@ -103,7 +103,39 @@ func (s *Server) handleListAudit(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusInternalServerError, "internal", "观测存储未配置")
 		return
 	}
-	items, err := s.obs.ListAuditEvents(r.Context(), c.ClassID, limit)
+	var actor int64
+	var from, to time.Time
+	var err error
+	q := r.URL.Query()
+	if v := q.Get("actor_id"); v != "" {
+		actor, err = strconv.ParseInt(v, 10, 64)
+		if err != nil || actor <= 0 {
+			writeErr(w, 400, "bad_request", "成员编号无效")
+			return
+		}
+	}
+	if v := q.Get("from"); v != "" {
+		from, err = time.Parse(time.RFC3339, v)
+		if err != nil {
+			writeErr(w, 400, "bad_request", "开始时间无效")
+			return
+		}
+	}
+	if v := q.Get("to"); v != "" {
+		to, err = time.Parse(time.RFC3339, v)
+		if err != nil || to.Before(from) {
+			writeErr(w, 400, "bad_request", "结束时间无效")
+			return
+		}
+	}
+	var items []store.AuditEvent
+	if filtered, ok := s.obs.(interface {
+		FilterAudit(context.Context, int64, int, int64, time.Time, time.Time) ([]store.AuditEvent, error)
+	}); ok {
+		items, err = filtered.FilterAudit(r.Context(), c.ClassID, limit, actor, from, to)
+	} else {
+		items, err = s.obs.ListAuditEvents(r.Context(), c.ClassID, limit)
+	}
 	if err != nil {
 		logServerError(r, "list_audit", err)
 		writeErr(w, http.StatusInternalServerError, "internal", "查询操作留痕失败")
@@ -130,8 +162,19 @@ func (s *Server) handleObservability(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusInternalServerError, "internal", "查询队列深度失败")
 		return
 	}
+	series := []store.SkillBucket{}
+	if t, ok := s.obs.(interface {
+		SkillTimeline(context.Context, int64) ([]store.SkillBucket, error)
+	}); ok {
+		series, err = t.SkillTimeline(r.Context(), c.ClassID)
+		if err != nil {
+			logServerError(r, "skill_timeline", err)
+			writeErr(w, 503, "unavailable", "查询时间序列失败")
+			return
+		}
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"skills": skills, "requests": s.metrics.snapshot(), "queue_depth": depth,
+		"series": series, "skills": skills, "requests": s.metrics.snapshot(), "queue_depth": depth,
 		"generated_at": time.Now().UTC().Format(time.RFC3339),
 	})
 }

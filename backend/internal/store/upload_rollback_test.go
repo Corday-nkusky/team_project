@@ -46,6 +46,7 @@ func TestUploadRollbackAndRetry(t *testing.T) {
 	}()
 
 	cfg.DBName = schema
+	cfg.ParseTime = true
 	conn, err := db.Open(cfg.FormatDSN())
 	if err != nil {
 		t.Fatal(err)
@@ -115,4 +116,5 @@ func TestUploadRollbackAndRetry(t *testing.T) {
 	if err != nil || status != store.TaskPending {
 		t.Fatalf("retry material=%d task=%s: status=%q err=%v, want pending", materialID, taskID, status, err)
 	}
+	t.Run("course_transactions_leases_and_credentials", func(t *testing.T) { checkCourseTransactions(t, ctx, conn, classID, ownerID, materialID) })
 }

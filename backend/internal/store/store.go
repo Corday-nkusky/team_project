@@ -6,6 +6,7 @@ package store
 
 import (
 	"context"
+	"crypto/cipher"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -16,7 +17,10 @@ import (
 var ErrNotFound = errors.New("未找到")
 
 // Store 持有连接池。
-type Store struct{ DB *sql.DB }
+type Store struct {
+	DB          *sql.DB
+	credentials cipher.AEAD
+}
 
 // New 构造 Store。
 func New(db *sql.DB) *Store { return &Store{DB: db} }
@@ -149,6 +153,7 @@ type Material struct {
 
 // Chunk 是一段可检索切片。
 type Chunk struct {
+	Start, End int
 	ID         int64
 	MaterialID int64
 	ClassID    int64
@@ -163,6 +168,7 @@ type Chunk struct {
 
 // ChunkSeed 是写入一条切片所需的输入。
 type ChunkSeed struct {
+	Start, End  int
 	Text        string
 	HeadingPath string
 }
@@ -242,8 +248,8 @@ func (s *Store) ReplaceChunks(ctx context.Context, materialID, classID int64, se
 	out := make([]Chunk, 0, len(seeds))
 	for i, seed := range seeds {
 		res, err := tx.ExecContext(ctx,
-			`INSERT INTO chunks (material_id, class_id, seq, text, heading_path) VALUES (?,?,?,?,?)`,
-			materialID, classID, i, seed.Text, seed.HeadingPath)
+			`INSERT INTO chunks (material_id, class_id, seq, text, heading_path,char_start,char_end) VALUES (?,?,?,?,?,?,?)`,
+			materialID, classID, i, seed.Text, seed.HeadingPath, seed.Start, seed.End)
 		if err != nil {
 			return nil, fmt.Errorf("写入切片失败: %w", err)
 		}
@@ -262,7 +268,7 @@ func (s *Store) ReplaceChunks(ctx context.Context, materialID, classID int64, se
 // 或材料变更导致缓存失效时读取一次。
 func (s *Store) ListChunksByClass(ctx context.Context, classID int64) ([]Chunk, error) {
 	rows, err := s.DB.QueryContext(ctx,
-		`SELECT c.id,c.material_id,c.class_id,c.seq,c.text,c.heading_path,m.title
+		`SELECT c.id,c.material_id,c.class_id,c.seq,c.text,c.heading_path,m.title,COALESCE(c.char_start,-1),COALESCE(c.char_end,-1)
 		 FROM chunks c JOIN materials m ON m.id=c.material_id
 		 WHERE c.class_id=? AND m.index_status='ready'`, classID)
 	if err != nil {
@@ -274,7 +280,7 @@ func (s *Store) ListChunksByClass(ctx context.Context, classID int64) ([]Chunk, 
 	for rows.Next() {
 		var c Chunk
 		if err := rows.Scan(&c.ID, &c.MaterialID, &c.ClassID, &c.Seq, &c.Text,
-			&c.HeadingPath, &c.MaterialTitle); err != nil {
+			&c.HeadingPath, &c.MaterialTitle, &c.Start, &c.End); err != nil {
 			return nil, err
 		}
 		out = append(out, c)
@@ -300,9 +306,10 @@ func (s *Store) GetMaterialTitle(ctx context.Context, materialID, classID int64)
 
 // SaveConversation 保存一次完整问答，并返回记录 id 供 done 事件回执（H3）。
 func (s *Store) SaveConversation(ctx context.Context, userID, classID int64, question, answer string, citationsJSON []byte) (int64, error) {
-	res, err := s.DB.ExecContext(ctx,
-		`INSERT INTO conversations (user_id, class_id, question, answer, citations) VALUES (?,?,?,?,?)`,
-		userID, classID, question, answer, citationsJSON)
+	return s.SaveConversationWithSession(ctx, userID, classID, question, answer, citationsJSON, "")
+}
+func (s *Store) SaveConversationWithSession(ctx context.Context, userID, classID int64, question, answer string, citationsJSON []byte, session string) (int64, error) {
+	res, err := s.DB.ExecContext(ctx, `INSERT INTO conversations(user_id,class_id,question,answer,citations,tool_session_id) VALUES(?,?,?,?,?,?)`, userID, classID, question, answer, citationsJSON, session)
 	if err != nil {
 		return 0, err
 	}

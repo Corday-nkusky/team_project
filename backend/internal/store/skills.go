@@ -19,6 +19,7 @@ type Skill struct {
 	Name        string
 	Kind        string
 	Enabled     bool
+	AppliesWhen string
 	Instruction string
 	ToolRefs    []string
 	Version     int
@@ -35,12 +36,12 @@ func (s *Store) UpsertSkill(ctx context.Context, in Skill) (Skill, error) {
 		return Skill{}, fmt.Errorf("序列化工具引用失败: %w", err)
 	}
 	_, err = s.DB.ExecContext(ctx, `
-		INSERT INTO skills (class_id, owner_id, name, kind, enabled, instruction, tool_refs, version)
-		VALUES (?,?,?,?,?,?,?,1)
+		INSERT INTO skills (class_id, owner_id, name, kind, enabled, instruction, applies_when, tool_refs, version)
+		VALUES (?,?,?,?,?,?,?,?,1)
 		ON DUPLICATE KEY UPDATE
 		  kind=VALUES(kind), enabled=VALUES(enabled), instruction=VALUES(instruction),
-		  tool_refs=VALUES(tool_refs), owner_id=VALUES(owner_id), version=version+1`,
-		in.ClassID, in.OwnerID, in.Name, in.Kind, in.Enabled, in.Instruction, string(refs))
+		  applies_when=VALUES(applies_when),tool_refs=VALUES(tool_refs), owner_id=VALUES(owner_id), version=version+1`,
+		in.ClassID, in.OwnerID, in.Name, in.Kind, in.Enabled, in.Instruction, in.AppliesWhen, string(refs))
 	if err != nil {
 		return Skill{}, fmt.Errorf("写入技能失败: %w", err)
 	}
@@ -50,7 +51,7 @@ func (s *Store) UpsertSkill(ctx context.Context, in Skill) (Skill, error) {
 // GetSkillByName 按班 + 名称取一条技能。
 func (s *Store) GetSkillByName(ctx context.Context, classID int64, name string) (Skill, error) {
 	return scanSkill(s.DB.QueryRowContext(ctx, `
-		SELECT id,class_id,owner_id,name,kind,enabled,instruction,tool_refs,version,
+		SELECT id,class_id,owner_id,name,kind,enabled,instruction,applies_when,tool_refs,version,
 		       DATE_FORMAT(created_at,'%Y-%m-%dT%H:%i:%sZ'),DATE_FORMAT(updated_at,'%Y-%m-%dT%H:%i:%sZ')
 		FROM skills WHERE class_id=? AND name=?`, classID, name))
 }
@@ -58,7 +59,7 @@ func (s *Store) GetSkillByName(ctx context.Context, classID int64, name string) 
 // GetSkillByID 按 id + class_id 取一条；跨班返回 ErrNotFound（与不存在同形）。
 func (s *Store) GetSkillByID(ctx context.Context, classID, id int64) (Skill, error) {
 	return scanSkill(s.DB.QueryRowContext(ctx, `
-		SELECT id,class_id,owner_id,name,kind,enabled,instruction,tool_refs,version,
+		SELECT id,class_id,owner_id,name,kind,enabled,instruction,applies_when,tool_refs,version,
 		       DATE_FORMAT(created_at,'%Y-%m-%dT%H:%i:%sZ'),DATE_FORMAT(updated_at,'%Y-%m-%dT%H:%i:%sZ')
 		FROM skills WHERE class_id=? AND id=?`, classID, id))
 }
@@ -66,7 +67,7 @@ func (s *Store) GetSkillByID(ctx context.Context, classID, id int64) (Skill, err
 // ListSkills 返回本班全部技能，按 id DESC（唯一 tiebreaker）。
 func (s *Store) ListSkills(ctx context.Context, classID int64) ([]Skill, error) {
 	rows, err := s.DB.QueryContext(ctx, `
-		SELECT id,class_id,owner_id,name,kind,enabled,instruction,tool_refs,version,
+		SELECT id,class_id,owner_id,name,kind,enabled,instruction,applies_when,tool_refs,version,
 		       DATE_FORMAT(created_at,'%Y-%m-%dT%H:%i:%sZ'),DATE_FORMAT(updated_at,'%Y-%m-%dT%H:%i:%sZ')
 		FROM skills WHERE class_id=? ORDER BY id DESC`, classID)
 	if err != nil {
@@ -87,9 +88,9 @@ func (s *Store) ListSkills(ctx context.Context, classID int64) ([]Skill, error) 
 // ListEnabledSkills 返回本班启用的技能（问答链路按班加载）。
 func (s *Store) ListEnabledSkills(ctx context.Context, classID int64) ([]Skill, error) {
 	rows, err := s.DB.QueryContext(ctx, `
-		SELECT id,class_id,owner_id,name,kind,enabled,instruction,tool_refs,version,
+		SELECT id,class_id,owner_id,name,kind,enabled,instruction,applies_when,tool_refs,version,
 		       DATE_FORMAT(created_at,'%Y-%m-%dT%H:%i:%sZ'),DATE_FORMAT(updated_at,'%Y-%m-%dT%H:%i:%sZ')
-		FROM skills WHERE class_id=? AND enabled=1 ORDER BY id ASC`, classID)
+		FROM skills WHERE class_id=? AND kind='solve_hint' AND enabled=1 ORDER BY id ASC`, classID)
 	if err != nil {
 		return nil, fmt.Errorf("加载启用技能失败: %w", err)
 	}
@@ -130,7 +131,7 @@ func scanSkill(row rowScanner) (Skill, error) {
 	var enabled int
 	var refs []byte
 	err := row.Scan(&sk.ID, &sk.ClassID, &sk.OwnerID, &sk.Name, &sk.Kind, &enabled,
-		&sk.Instruction, &refs, &sk.Version, &sk.CreatedAt, &sk.UpdatedAt)
+		&sk.Instruction, &sk.AppliesWhen, &refs, &sk.Version, &sk.CreatedAt, &sk.UpdatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Skill{}, ErrNotFound
 	}

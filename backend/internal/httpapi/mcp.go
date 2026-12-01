@@ -6,6 +6,8 @@ package httpapi
 import (
 	"errors"
 	"net/http"
+	"net/url"
+	"os"
 	"strconv"
 	"strings"
 
@@ -50,7 +52,7 @@ func (s *Server) handleUpsertMCPServer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !validHTTPURL(req.BaseURL) {
-		writeErr(w, http.StatusBadRequest, "bad_request", "Base URL 必须是 http(s) 绝对地址")
+		writeErr(w, http.StatusBadRequest, "bad_request", "Base URL 必须来自部署允许的 HTTP(S) 服务")
 		return
 	}
 	saved, err := s.st.UpsertMCPServer(r.Context(), store.MCPServer{
@@ -204,6 +206,7 @@ type mcpCallView struct {
 	Result         string `json:"result"`
 	ActorName      string `json:"actor_name"`
 	ConversationID string `json:"conversation_id,omitempty"`
+	TurnID         int64  `json:"turn_id,omitempty"`
 	Round          int    `json:"round"`
 	Detail         string `json:"detail,omitempty"`
 	CreatedAt      string `json:"created_at"`
@@ -234,7 +237,7 @@ func (s *Server) handleListMCPCalls(w http.ResponseWriter, r *http.Request) {
 		out = append(out, mcpCallView{
 			ID: call.ID, ToolRef: call.ToolRef, Result: call.Result,
 			ActorName: call.ActorName, ConversationID: call.ConversationID,
-			Round: call.Round, Detail: call.Detail, CreatedAt: call.CreatedAt,
+			TurnID: call.TurnID, Round: call.Round, Detail: call.Detail, CreatedAt: call.CreatedAt,
 		})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"items": out})
@@ -242,5 +245,18 @@ func (s *Server) handleListMCPCalls(w http.ResponseWriter, r *http.Request) {
 
 // validHTTPURL 只接受 http(s) 绝对地址（避免 Base URL 指向内网文件协议等）。
 func validHTTPURL(raw string) bool {
-	return strings.HasPrefix(raw, "http://") || strings.HasPrefix(raw, "https://")
+	u, err := url.ParseRequestURI(raw)
+	if err != nil || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || (u.Scheme != "https" && u.Scheme != "http") {
+		return false
+	}
+	origins := os.Getenv("MCP_ALLOWED_ORIGINS")
+	if origins == "" {
+		origins = "http://mcp-server:8090"
+	}
+	for _, origin := range strings.Split(origins, ",") {
+		if strings.EqualFold(strings.TrimSuffix(strings.TrimSpace(origin), "/"), u.Scheme+"://"+u.Host) {
+			return true
+		}
+	}
+	return false
 }

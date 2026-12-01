@@ -9,6 +9,7 @@ import (
 // Doc 是倒排索引里的一条可检索切片。正文与结构路径都取自数据库，
 // 索引常驻进程，提问时不再回表读取全班切片。
 type Doc struct {
+	Start, End    int
 	ID            int64
 	MaterialID    int64
 	Seq           int
@@ -94,7 +95,8 @@ func (ix *Index) Doc(id int64) (Doc, bool) {
 
 // Search 按标准 BM25 打分，只访问命中词元的 posting list。
 // 返回按分数降序的切片 ID（同分按 ID 升序，保证可复现）。
-func (ix *Index) Search(terms []string, limit int) []int64 {
+func (ix *Index) Search(terms []string, limit int) []int64 { return ix.SearchScope(terms, limit, nil) }
+func (ix *Index) SearchScope(terms []string, limit int, allowed map[int64]bool) []int64 {
 	if limit <= 0 || len(terms) == 0 {
 		return nil
 	}
@@ -126,6 +128,9 @@ func (ix *Index) Search(terms []string, limit int) []int64 {
 		}
 		idf := 1 + math.Log2(1+(n-df+0.5)/(df+0.5))
 		for id, tf := range post {
+			if allowed != nil && !allowed[ix.docs[id].MaterialID] {
+				continue
+			}
 			dl := float64(ix.length[id])
 			denom := float64(tf) + k1*(1-b+b*dl/avgdl)
 			score[id] += idf * float64(tf) * (k1 + 1) / denom
@@ -137,6 +142,9 @@ func (ix *Index) Search(terms []string, limit int) []int64 {
 // SearchHeading 按结构路径命中的不同词元数排序，为「酶是什么」这类
 // 只含标题词的短问句提供一条确定入口。
 func (ix *Index) SearchHeading(terms []string, limit int) []int64 {
+	return ix.HeadingScope(terms, limit, nil)
+}
+func (ix *Index) HeadingScope(terms []string, limit int, allowed map[int64]bool) []int64 {
 	if limit <= 0 || len(terms) == 0 {
 		return nil
 	}
@@ -150,6 +158,9 @@ func (ix *Index) SearchHeading(terms []string, limit int) []int64 {
 		}
 		seen[term] = true
 		for id := range ix.head[term] {
+			if allowed != nil && !allowed[ix.docs[id].MaterialID] {
+				continue
+			}
 			score[id]++
 		}
 	}

@@ -1,0 +1,14 @@
+?   	github.com/Corday-nkusky/team_project/backend/internal/auth	[no test files]
+ok  	github.com/Corday-nkusky/team_project/backend/internal/config	1.044s
+?   	github.com/Corday-nkusky/team_project/backend/internal/db	[no test files]
+?   	github.com/Corday-nkusky/team_project/backend/internal/deps	[no test files]
+ok  	github.com/Corday-nkusky/team_project/backend/internal/httpapi	2.395s
+ok  	github.com/Corday-nkusky/team_project/backend/internal/indexer	1.017s
+ok  	github.com/Corday-nkusky/team_project/backend/internal/llm	1.042s
+ok  	github.com/Corday-nkusky/team_project/backend/internal/mcpclient	1.027s
+ok  	github.com/Corday-nkusky/team_project/backend/internal/qa	1.037s
+ok  	github.com/Corday-nkusky/team_project/backend/internal/qdrant	1.038s
+ok  	github.com/Corday-nkusky/team_project/backend/internal/retrieval	1.020s
+ok  	github.com/Corday-nkusky/team_project/backend/internal/skill	1.016s
+ok  	github.com/Corday-nkusky/team_project/backend/internal/store	1.015s
+?   	github.com/Corday-nkusky/team_project/backend/internal/web	[no test files]

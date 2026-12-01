@@ -58,3 +58,7 @@ GET /api/mcp/calls          → 403（单测 TestStudentCannotListMCPCalls）
 向量查询继续按请求身份推导的 `class_id` 过滤，并与本班 ready 切片核对。索引删除同时按材料和班级匹配，`TestDeleteByMaterialRequiresClassAndMaterial` 核对请求。新增 SSE 字段仅描述语义路径和已获授权的引用。
 
 同日范围调整恢复原索引写入路径。材料标题先按班级和全局唯一材料 ID 查询，向量清理按该材料 ID 定位，问答继续以班级和 ready 状态限制引用。
+
+## 2026-12-01 随堂作业与助手
+
+学生页面在真实浏览器中首次读取本题提交时收到 403。路由只允许教师，与存储层已经实现的学生本人过滤不符。修正路由并新增 MP2.3 断言后，学生可查看自己的答卷，外班用户仍是 404。 复跑方式见 [MySQL 用例](../backend/internal/store/course_mysql_test.go) 和 [API 实测](course-api.log)。

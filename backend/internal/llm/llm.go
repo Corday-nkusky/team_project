@@ -144,16 +144,16 @@ type Event struct {
 
 // ChatStream 发起流式对话，返回增量事件通道。通道在所有增量送达后被关闭。
 func (c *Client) ChatStream(ctx context.Context, system, user string) (<-chan Event, error) {
+	return c.StreamMessages(ctx, []Message{{Role: "system", Content: system}, {Role: "user", Content: user}})
+}
+func (c *Client) StreamMessages(ctx context.Context, messages []Message) (<-chan Event, error) {
 	if !c.Enabled() {
 		return nil, ErrDisabled
 	}
 	payload := map[string]any{
-		"model":  c.chatModel,
-		"stream": true,
-		"messages": []map[string]string{
-			{"role": "system", "content": system},
-			{"role": "user", "content": user},
-		},
+		"model":    c.chatModel,
+		"stream":   true,
+		"messages": messages,
 	}
 	buf := new(bytes.Buffer)
 	if err := json.NewEncoder(buf).Encode(payload); err != nil {

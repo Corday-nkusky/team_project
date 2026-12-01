@@ -17,6 +17,7 @@ type skillView struct {
 	Name        string   `json:"name"`
 	Kind        string   `json:"kind"`
 	Enabled     bool     `json:"enabled"`
+	AppliesWhen string   `json:"applies_when"`
 	Instruction string   `json:"instruction"`
 	ToolRefs    []string `json:"tool_refs"`
 	Version     int      `json:"version"`
@@ -26,7 +27,7 @@ type skillView struct {
 func toSkillView(s store.Skill) skillView {
 	return skillView{
 		ID: s.ID, Name: s.Name, Kind: s.Kind, Enabled: s.Enabled,
-		Instruction: s.Instruction, ToolRefs: s.ToolRefs, Version: s.Version, UpdatedAt: s.UpdatedAt,
+		AppliesWhen: s.AppliesWhen, Instruction: s.Instruction, ToolRefs: s.ToolRefs, Version: s.Version, UpdatedAt: s.UpdatedAt,
 	}
 }
 
@@ -35,6 +36,7 @@ type skillReq struct {
 	Name        string   `json:"name"`
 	Kind        string   `json:"kind"`
 	Enabled     *bool    `json:"enabled"`
+	AppliesWhen string   `json:"applies_when"`
 	Instruction string   `json:"instruction"`
 	ToolRefs    []string `json:"tool_refs"`
 }
@@ -49,6 +51,9 @@ func (s *Server) handleListSkills(w http.ResponseWriter, r *http.Request) {
 	}
 	out := make([]skillView, 0, len(list))
 	for _, sk := range list {
+		if c.Role != "teacher" && sk.Kind != "solve_hint" {
+			continue
+		}
 		out = append(out, toSkillView(sk))
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"items": out})
@@ -70,8 +75,12 @@ func (s *Server) handleUpsertSkill(w http.ResponseWriter, r *http.Request) {
 	if kind == "" {
 		kind = "solve_hint"
 	}
-	if kind != "solve_hint" {
-		writeErr(w, http.StatusBadRequest, "bad_request", "当前仅支持 solve_hint 类技能")
+	if kind != "solve_hint" && kind != "practice_grade" && kind != "mistake_hint" {
+		writeErr(w, http.StatusBadRequest, "bad_request", "技能用途无效")
+		return
+	}
+	if len([]rune(req.AppliesWhen)) > 500 {
+		writeErr(w, 400, "bad_request", "适用条件最多 500 字")
 		return
 	}
 	instruction := strings.TrimSpace(req.Instruction)
@@ -116,7 +125,7 @@ func (s *Server) handleUpsertSkill(w http.ResponseWriter, r *http.Request) {
 
 	saved, err := s.skillsRW.UpsertSkill(r.Context(), store.Skill{
 		ClassID: c.ClassID, OwnerID: c.UserID, Name: req.Name, Kind: kind,
-		Enabled: enabled, Instruction: instruction, ToolRefs: req.ToolRefs,
+		Enabled: enabled, AppliesWhen: strings.TrimSpace(req.AppliesWhen), Instruction: instruction, ToolRefs: req.ToolRefs,
 	})
 	if err != nil {
 		logServerError(r, "upsert_skill", err)

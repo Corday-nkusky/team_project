@@ -3,7 +3,7 @@
 不依赖模型网关：无网关时按技能显式 tool_refs 执行一次（design D6 / spec MC3）。
 核对 meta.tool_calls 与 GET /api/mcp/calls 里的 tool@server 一致（spec MC5.1）。
 """
-import sys, os, uuid, json, time
+import sys, os, uuid, json, time, re
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "../../../..")))
 from common import check, request, login, section, mcp_token, TEACHER, STUDENT, BASE
 import urllib.request
@@ -42,79 +42,36 @@ if code != 200:
     raise SystemExit(0)
 check("技能保存成功且引用一致", ref in (sk or {}).get("tool_refs", []))
 
-# 3) 提问并抓 SSE 首帧 meta。
-question = "这道题该怎么入手？"  # 触发技能绑定工具，无需材料命中也能看到调用记录
-meta = {}
-events = []
-req = urllib.request.Request(BASE + "/api/ask", data=json.dumps({"question": question}).encode(),
-    headers={"Content-Type": "application/json", "Authorization": "Bearer " + student}, method="POST")
-try:
-    with urllib.request.urlopen(req, timeout=60) as resp:
-        buf = ""
-        ev = ""
-        while True:
-            chunk = resp.read(1)
-            if not chunk:
-                break
-            buf += chunk.decode("utf-8", "replace")
-            while "\n" in buf:
-                line, buf = buf.split("\n", 1)
-                line = line.rstrip("\r")
-                if line.startswith("event:"):
-                    ev = line[6:].strip()
-                elif line.startswith("data:"):
-                    data = line[5:].strip()
-                    if ev == "meta":
-                        try:
-                            meta = json.loads(data)
-                        except ValueError:
-                            pass
-                    events.append(ev)
-                    ev = ""
-except Exception as e:
-    check("提问 SSE 可达", False, str(e))
-
-check("收到 meta 事件", bool(meta), f"events={events[:5]}")
+# 独立助手绑定本用例创建的技能，避免其他测试的班级技能改变候选集。
+from assistant_cases import agent, call, material, send, thread
+mid = material(teacher, "单位实验" + suffix, "单位实验的采样尺长 2 m。做题从已知条件开始，再列出换算关系。")
+call("POST", "/api/skills", teacher, {
+    "name": skill_name, "kind": "solve_hint", "applies_when": "*", "enabled": True,
+    "instruction": "先给分步提示，学生已经给出数值时可核对。", "tool_refs": [ref, "unit_convert@" + server_name]})
+a = agent(teacher, "工具实验" + suffix, [mid], [sk["id"]])
+tid = thread(student, a["id"])
+question = "请实际调用 formula_hint 工具，按单位实验讲义给一个分步提示。"
+meta, _, done, evs = send(student, tid, question)
 calls_in_meta = meta.get("tool_calls", [])
-check("meta.tool_calls 含本次工具", any(c.get("tool_ref") == ref for c in calls_in_meta), str(calls_in_meta)[:200])
+check("MC6.1 引导工具成功且 meta 先于正文", evs[0] == "meta" and "delta" in evs and
+      any(c["tool_ref"] == ref and c["result"] == "ok" for c in calls_in_meta))
 check("meta.skill 标记启用", (meta.get("skill") or {}).get("enabled") is True)
+items = call("GET", "/api/mcp/calls?limit=50", teacher)["items"]
+match = [c for c in items if c["tool_ref"] == ref and c.get("turn_id") == done["turn_id"]]
+check("MC6.4 记录、学生消息与助手会话可对回", any(c["result"] == "ok" and c["conversation_id"] == str(tid) and c["round"] >= 1 and c["actor_name"] for c in match))
+if os.getenv("QA_REAL_MODEL") == "1":
+    plain, _, _, events = send(student,tid,"只从讲义摘录采样尺长度，直接引用原句，不需要工具。")
+    check("MC6.1 真实模型在同一候选集选择零调用", plain["tool_mode"]=="model" and plain["tool_calls"]==[] and "degraded" not in events)
+    unit, answer, receipt, events = send(student,tid,"请只调用一次 unit_convert，把讲义中的 2 m 换成 cm，并写出工具给出的数值和单位。")
+    uc = unit["tool_calls"]
+    check("MC6.1 真实模型仅选中单位换算并成功", unit["tool_mode"]=="model" and len(uc)==1 and uc[0]["tool_ref"]=="unit_convert@"+server_name and uc[0]["result"]=="ok" and re.search(r"(?<![\d.])200(?:\.0+)?(?![\d.])", answer) and re.search(r"cm|厘米", answer, re.I) and "degraded" not in events)
+    check("MC6.4 实际换算记录关联消息", any(c["turn_id"]==receipt["turn_id"] and c["conversation_id"]==str(tid) and c["tool_ref"]==uc[0]["tool_ref"] and c["result"]=="ok" for c in call("GET","/api/mcp/calls?limit=50",teacher)["items"]) if uc else False)
 
-# 4) 核对调用记录：出现相同 tool@server。
-code, body, raw = request("GET", "/api/mcp/calls?limit=50", token=teacher)
-items = (body or {}).get("items", []) if body else []
-match = [c for c in items if c.get("tool_ref") == ref]
-check("记录中出现 tool@server", bool(match), f"匹配 {len(match)} 条")
-if match:
-    check("记录结果非空", match[0].get("result") in {"ok", "denied", "error"}, str(match[0].get("result")))
-    check("记录含触发人与轮次", bool(match[0].get("actor_name")) and match[0].get("round", 0) >= 1)
-
-# 5) 断开后引用即失效：再提问，meta 里应出现被拒。
-request("POST", f"/api/mcp/servers/{sid}/disconnect", token=teacher)
-req = urllib.request.Request(BASE + "/api/ask", data=json.dumps({"question": question}).encode(),
-    headers={"Content-Type": "application/json", "Authorization": "Bearer " + student}, method="POST")
-meta2 = {}
-try:
-    with urllib.request.urlopen(req, timeout=60) as resp:
-        buf = ""
-        ev = ""
-        while True:
-            chunk = resp.read(1)
-            if not chunk:
-                break
-            buf += chunk.decode("utf-8", "replace")
-            while "\n" in buf:
-                line, buf = buf.split("\n", 1)
-                line = line.rstrip("\r")
-                if line.startswith("event:"):
-                    ev = line[6:].strip()
-                elif line.startswith("data:") and ev == "meta":
-                    try:
-                        meta2 = json.loads(line[5:].strip())
-                    except ValueError:
-                        pass
-                    ev = ""
-except Exception as e:
-    check("断开后提问 SSE 可达", False, str(e))
-
-denied = [c for c in meta2.get("tool_calls", []) if c.get("tool_ref") == ref and c.get("result") == "denied"]
-check("断开后引用被拒", bool(denied), str(meta2.get("tool_calls", []))[:200])
+# 断开已登记的服务应让已经绑定的工具立即失效。
+call("POST", f"/api/mcp/servers/{sid}/disconnect", teacher)
+after, _, receipt, _ = send(student, tid, question)
+check("MC6.3 断开后被拒并留记录", any(c["tool_ref"] == ref and c["result"] == "denied" for c in after["tool_calls"]) and
+      any(c["turn_id"] == receipt["turn_id"] and c["result"] == "denied" for c in call("GET","/api/mcp/calls?limit=50",teacher)["items"]))
+call("PATCH", "/api/agents/"+str(a["id"]), teacher, {"enabled":False})
+call("DELETE", "/api/skills/"+str(sk["id"]), teacher)
+call("DELETE", "/api/mcp/servers/"+str(sid), teacher)

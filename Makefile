@@ -16,7 +16,7 @@ GO_BIN ?= $(shell command -v go 2>/dev/null || \
 ## check：分层 / 密钥 / 配置样例 / gofmt / build / vet / test（一条命令全跑）。
 check:
 	@echo "== make check =="
-	GO_BIN="$(GO_BIN)" node scripts/quality-gate.mjs
+	GO_BIN="$(GO_BIN)" node scripts/quality-gate.mjs --with-api
 
 ## check-security：密钥 + vet/test + SQL/XSS/CSRF 反例 + Go/npm 依赖审计。
 check-security:

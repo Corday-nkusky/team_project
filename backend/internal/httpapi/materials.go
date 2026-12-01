@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"mime"
 	"net/http"
 	"path/filepath"
 	"strconv"
@@ -42,13 +43,14 @@ func materialViewOf(m store.Material) materialView {
 
 // materialDetailView 是单篇材料读取的响应；正文只在这里返回，列表不携带。
 type materialDetailView struct {
-	ID          int64     `json:"id"`
-	Title       string    `json:"title"`
-	Content     string    `json:"content"`
-	IndexStatus string    `json:"index_status"`
-	IndexError  string    `json:"index_error,omitempty"`
-	OwnerID     int64     `json:"owner_id"`
-	CreatedAt   time.Time `json:"created_at"`
+	Files       []store.MaterialFile `json:"files"`
+	ID          int64                `json:"id"`
+	Title       string               `json:"title"`
+	Content     string               `json:"content"`
+	IndexStatus string               `json:"index_status"`
+	IndexError  string               `json:"index_error,omitempty"`
+	OwnerID     int64                `json:"owner_id"`
+	CreatedAt   time.Time            `json:"created_at"`
 }
 
 func materialDetailOf(m store.Material) materialDetailView {
@@ -71,7 +73,7 @@ func (s *Server) handleCreateMaterial(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	started := time.Now()
 
-	title, content, err := readMaterialInput(r)
+	title, content, original, err := readMaterialInput(r)
 	if err != nil {
 		writeDecodeErr(w, err, "上传内容不合法")
 		return
@@ -95,8 +97,8 @@ func (s *Server) handleCreateMaterial(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// 事务性发件箱：材料与 pending 任务要么一起提交，要么一起回滚。
-	id, taskID, err := s.st.CreateMaterialWithTask(ctx, c.ClassID, c.UserID, title, content,
-		requestIDFrom(r.Context()))
+	id, taskID, err := s.st.CreateMaterialWithOriginal(ctx, c.ClassID, c.UserID, title, content,
+		requestIDFrom(r.Context()), original)
 	if err != nil {
 		logServerError(r, "create_material_with_task", err)
 		writeErr(w, http.StatusInternalServerError, "internal", "提交失败")
@@ -148,6 +150,9 @@ func (s *Server) handleGetMaterial(w http.ResponseWriter, r *http.Request) {
 	}
 	m, err := s.st.GetMaterial(r.Context(), id, c.ClassID)
 	if errors.Is(err, store.ErrNotFound) {
+		if e := s.writeAuditEvent(r.Context(), store.AuditEvent{ClassID: &c.ClassID, ActorID: &c.UserID, ActorName: c.Name, Action: "read_material", Result: "denied", ObjectType: "material", ObjectID: strconv.FormatInt(id, 10), UsageCount: 1}); e != nil {
+			logServerError(r, "audit_material_denied", e)
+		}
 		writeErr(w, http.StatusNotFound, "not_found", "材料不存在")
 		return
 	}
@@ -156,7 +161,14 @@ func (s *Server) handleGetMaterial(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusInternalServerError, "internal", "查询失败")
 		return
 	}
-	writeJSON(w, http.StatusOK, materialDetailOf(m))
+	detail := materialDetailOf(m)
+	detail.Files, err = s.st.MaterialFiles(r.Context(), c.ClassID, id)
+	if err != nil {
+		logServerError(r, "material_files", err)
+		writeErr(w, 500, "internal", "读取附件失败")
+		return
+	}
+	writeJSON(w, http.StatusOK, detail)
 }
 
 // handleReindex 处理 POST /api/materials/{id}/reindex（仅教师，R3.3）。
@@ -192,9 +204,34 @@ func (s *Server) handleReindex(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusAccepted, s.acceptedView(r, c.ClassID, taskID, id))
 }
 
+func (s *Server) handleDownload(w http.ResponseWriter, r *http.Request) {
+	c, _ := claimsFrom(r.Context())
+	mat, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	file, e := strconv.ParseInt(r.PathValue("file_id"), 10, 64)
+	if err != nil || e != nil || mat <= 0 || file <= 0 {
+		writeErr(w, 400, "bad_request", "附件标识不合法")
+		return
+	}
+	f, err := s.st.DownloadFile(r.Context(), c.ClassID, mat, file)
+	if errors.Is(err, store.ErrNotFound) {
+		writeErr(w, 404, "not_found", "附件不存在")
+		return
+	}
+	if err != nil {
+		logServerError(r, "download", err)
+		writeErr(w, 500, "internal", "读取附件失败")
+		return
+	}
+	w.Header().Set("Content-Type", f.MediaType)
+	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": f.Name}))
+	w.Header().Set("Cache-Control", "private, no-store")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	_, _ = w.Write(f.Bytes)
+}
+
 // readMaterialInput 从 multipart 或 JSON 请求中取出标题与正文，必要时抽取 PDF 文本。
 // 返回的 error 均为 *statusError，由 writeDecodeErr 映射为 4xx。
-func readMaterialInput(r *http.Request) (title, content string, err error) {
+func readMaterialInput(r *http.Request) (title, content string, original *store.MaterialFile, err error) {
 	if strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/form-data") {
 		return readMultipartMaterial(r)
 	}
@@ -204,12 +241,12 @@ func readMaterialInput(r *http.Request) (title, content string, err error) {
 		Content string `json:"content"`
 	}
 	if err := decodeUploadJSON(r, &req); err != nil {
-		return "", "", err
+		return "", "", nil, err
 	}
 	if len(req.Content) > maxUploadBytes {
-		return "", "", payloadTooLarge("材料正文不能超过 32 MiB")
+		return "", "", nil, payloadTooLarge("材料正文不能超过 32 MiB")
 	}
-	return req.Title, req.Content, nil
+	return req.Title, req.Content, nil, nil
 }
 
 // decodeUploadJSON 与 decodeJSON 规则一致，但使用上传体积上限，
@@ -242,15 +279,15 @@ func decodeUploadJSON(r *http.Request, v any) error {
 }
 
 // readMultipartMaterial 解析表单并抽取文本；体积、类型、编码均在此校验。
-func readMultipartMaterial(r *http.Request) (title, content string, err error) {
+func readMultipartMaterial(r *http.Request) (title, content string, original *store.MaterialFile, err error) {
 	r.Body = http.MaxBytesReader(nil, r.Body, maxUploadRequest)
 	// 8 MiB 内存阈值：更大的文件落临时盘，最终仍受总请求上限约束。
 	if err := r.ParseMultipartForm(8 << 20); err != nil {
 		var maxErr *http.MaxBytesError
 		if errors.As(err, &maxErr) {
-			return "", "", payloadTooLarge("上传内容超过 32 MiB")
+			return "", "", nil, payloadTooLarge("上传内容超过 32 MiB")
 		}
-		return "", "", badRequest("bad_request", "解析上传表单失败")
+		return "", "", nil, badRequest("bad_request", "解析上传表单失败")
 	}
 	defer func() {
 		if r.MultipartForm != nil {
@@ -261,7 +298,7 @@ func readMultipartMaterial(r *http.Request) (title, content string, err error) {
 	title = r.FormValue("title")
 	file, header, ferr := r.FormFile("file")
 	if ferr != nil {
-		return "", "", badRequest("bad_request", "缺少 file 字段")
+		return "", "", nil, badRequest("bad_request", "缺少 file 字段")
 	}
 	defer file.Close()
 
@@ -269,24 +306,35 @@ func readMultipartMaterial(r *http.Request) (title, content string, err error) {
 	if rerr != nil {
 		var maxErr *http.MaxBytesError
 		if errors.As(rerr, &maxErr) {
-			return "", "", payloadTooLarge("上传内容超过 32 MiB")
+			return "", "", nil, payloadTooLarge("上传内容超过 32 MiB")
 		}
-		return "", "", badRequest("bad_request", "读取上传文件失败")
+		return "", "", nil, badRequest("bad_request", "读取上传文件失败")
 	}
 	if len(data) > maxUploadBytes {
-		return "", "", payloadTooLarge("文件不能超过 32 MiB")
+		return "", "", nil, payloadTooLarge("文件不能超过 32 MiB")
 	}
 	if header == nil || header.Filename == "" {
-		return "", "", badRequest("bad_request", "缺少文件名")
+		return "", "", nil, badRequest("bad_request", "缺少文件名")
 	}
 	if strings.TrimSpace(title) == "" {
 		title = strings.TrimSuffix(filepath.Base(header.Filename), filepath.Ext(header.Filename))
 	}
 	text, terr := extractText(header.Filename, data)
 	if terr != nil {
-		return "", "", terr
+		return "", "", nil, terr
 	}
-	return title, text, nil
+	name := filepath.Base(strings.ReplaceAll(header.Filename, "\\", "/"))
+	if strings.ContainsAny(name, "\x00\r\n") || utf8.RuneCountInString(name) > 255 {
+		return "", "", nil, badRequest("bad_request", "文件名不合法")
+	}
+	mediaType := "text/plain; charset=utf-8"
+	switch strings.ToLower(filepath.Ext(name)) {
+	case ".pdf":
+		mediaType = "application/pdf"
+	case ".md", ".markdown":
+		mediaType = "text/markdown; charset=utf-8"
+	}
+	return title, text, &store.MaterialFile{Name: name, MediaType: mediaType, Bytes: data}, nil
 }
 
 // extractText 按扩展名抽取文本；PDF 用纯 Go 解析，其余按 UTF-8 文本处理。

@@ -1,0 +1,98 @@
+[
+  {
+    "endpoint": "submit",
+    "concurrency": 1,
+    "requests": 24,
+    "errors": 0,
+    "p95_ms": 9.5,
+    "rps": 125.5
+  },
+  {
+    "endpoint": "poll",
+    "concurrency": 1,
+    "requests": 24,
+    "errors": 0,
+    "p95_ms": 23.64,
+    "rps": 214.64
+  },
+  {
+    "endpoint": "search",
+    "concurrency": 1,
+    "requests": 24,
+    "errors": 0,
+    "p95_ms": 16.9,
+    "rps": 226.25
+  },
+  {
+    "endpoint": "submit",
+    "concurrency": 4,
+    "requests": 24,
+    "errors": 0,
+    "p95_ms": 14.81,
+    "rps": 310.87
+  },
+  {
+    "endpoint": "poll",
+    "concurrency": 4,
+    "requests": 24,
+    "errors": 0,
+    "p95_ms": 8.19,
+    "rps": 426.45
+  },
+  {
+    "endpoint": "search",
+    "concurrency": 4,
+    "requests": 24,
+    "errors": 0,
+    "p95_ms": 6.06,
+    "rps": 842.95
+  },
+  {
+    "endpoint": "submit",
+    "concurrency": 8,
+    "requests": 24,
+    "errors": 0,
+    "p95_ms": 23.74,
+    "rps": 474.6
+  },
+  {
+    "endpoint": "poll",
+    "concurrency": 8,
+    "requests": 24,
+    "errors": 0,
+    "p95_ms": 5.95,
+    "rps": 1282.91
+  },
+  {
+    "endpoint": "search",
+    "concurrency": 8,
+    "requests": 24,
+    "errors": 0,
+    "p95_ms": 5.71,
+    "rps": 1438.51
+  },
+  {
+    "endpoint": "submit",
+    "concurrency": 16,
+    "requests": 24,
+    "errors": 0,
+    "p95_ms": 25.84,
+    "rps": 580.61
+  },
+  {
+    "endpoint": "poll",
+    "concurrency": 16,
+    "requests": 24,
+    "errors": 0,
+    "p95_ms": 7.96,
+    "rps": 1447.39
+  },
+  {
+    "endpoint": "search",
+    "concurrency": 16,
+    "requests": 24,
+    "errors": 0,
+    "p95_ms": 7.79,
+    "rps": 1454.68
+  }
+]

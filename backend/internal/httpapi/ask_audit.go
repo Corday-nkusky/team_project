@@ -11,6 +11,7 @@ import (
 const askAuditKey ctxKey = "ask_audit"
 
 type askAuditState struct {
+	sessionID  string
 	started    time.Time
 	skillName  string
 	usageCount int64

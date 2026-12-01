@@ -67,9 +67,16 @@ func main() {
 	defer conn.Close()
 
 	// 建表与种子：仅在 MySQL 可用时执行；不可用时开发模式仍可启动（接口将报错）。
-	migrateAndSeed(conn)
-
 	st := store.New(conn)
+	credentialKey := cfg.JWTSecret
+	if external := os.Getenv("MCP_CREDENTIAL_KEY"); external != "" {
+		credentialKey = external
+	}
+	if err := st.SetCredentialKey(credentialKey); err != nil {
+		slog.Error("MCP_CREDENTIAL_KEY 无效")
+		os.Exit(1)
+	}
+	migrateAndSeed(conn, st)
 	vec := qdrant.New(cfg.QdrantURL, "")
 	model := llm.New(cfg.APIBase, cfg.APIKey, cfg.ChatModel, cfg.EmbedModel)
 	svc := qa.New(st, vec, model, cfg.TopK, cfg.ChunkSize, cfg.ChunkOverlap,
@@ -107,7 +114,7 @@ func main() {
 }
 
 // migrateAndSeed 建表并写入幂等种子数据；失败只告警，不阻断（便于无库环境下调试）。
-func migrateAndSeed(conn *sql.DB) {
+func migrateAndSeed(conn *sql.DB, st *store.Store) {
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 	if err := conn.PingContext(ctx); err != nil {
@@ -116,6 +123,10 @@ func migrateAndSeed(conn *sql.DB) {
 	}
 	if err := db.Migrate(ctx, conn); err != nil {
 		slog.Error("启动中止：建表失败", "error", err.Error())
+		os.Exit(1)
+	}
+	if err := st.UpgradeCredentials(ctx); err != nil {
+		slog.Error("工具凭证迁移失败")
 		os.Exit(1)
 	}
 	if err := db.Seed(ctx, conn); err != nil {

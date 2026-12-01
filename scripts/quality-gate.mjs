@@ -90,6 +90,7 @@ if (goProbe.error || goProbe.status !== 0) {
   run("go build", goBin, ["build", "./..."], { cwd: backend });
   run("go vet", goBin, ["vet", "./..."], { cwd: backend });
   run("go test", goBin, ["test", "./..."], { cwd: backend });
+  run("公共函数覆盖率", process.execPath, ["scripts/check-core-coverage.mjs"]);
 }
 
 if (withSpec) {
@@ -102,6 +103,12 @@ if (withSpec) {
     win ? [] : ["--yes", "@fission-ai/openspec@latest", "validate", "--all", "--strict"],
     { shell: win },
   );
+}
+
+if (process.argv.includes("--with-api")) {
+  const python = process.env.PYTHON_BIN || (process.platform === "win32" ? "python" : "python3");
+  run("真实 HTTP 接口套件", python, ["-u", "apitest/run_all.py"]);
+  run("作业受理、查询与检索性能预算", python, ["-u","scripts/bench-practice.py","--gate"]);
 }
 
 if (withE2E) {

@@ -31,7 +31,7 @@ const PATTERNS = [
 
 function trackedFiles() {
   try {
-    return execFileSync("git", ["ls-files", "-z"], { cwd: root, encoding: "utf8" })
+    return execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard", "-z"], { cwd: root, encoding: "utf8" })
       .split("\0")
       .filter(Boolean);
   } catch {
@@ -101,4 +101,4 @@ if (violations.length) {
   process.exit(1);
 }
 
-console.log(`✓ 密钥/配置卫生检查通过（扫描 ${files.length} 个已跟踪文件）`);
+console.log(`✓ 密钥/配置卫生检查通过（扫描 ${files.length} 个待提交及已跟踪文件）`);

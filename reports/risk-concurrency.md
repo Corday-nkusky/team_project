@@ -59,3 +59,7 @@ BASE=http://127.0.0.1:8080 USER=teacher1 node scripts/async-criteria.mjs --crite
 多路向量查询分别写入各自的结果槽，等待完成后按输入顺序融合。Web 和 Worker 使用同一套集合命名规则。并发写入仍受既有索引任务租约约束，首次创建集合失败由原有 Worker 重试处理。
 
 同日范围调整恢复固定集合。查询结果融合与既有 Worker 租约继续按原流程工作。
+
+## 2026-12-01 随堂作业与助手
+
+验证重领后旧消费者无法回写；中断后的会话重试只归档一轮。真实初评晚于教师复核时，教师分的优先级保留。 复跑方式见 [MySQL 用例](../backend/internal/store/course_mysql_test.go) 和 [API 实测](course-api.log)。

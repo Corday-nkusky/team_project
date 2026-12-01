@@ -5,8 +5,10 @@ package httpapi
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 
 	"github.com/Corday-nkusky/team_project/backend/internal/auth"
@@ -24,104 +26,185 @@ type askContext struct {
 	ToolCalls     []mcpclient.ToolEvent
 	// ToolNotes 回传给模型的工具数据（作为用户消息一侧的数据，不是指令）。
 	ToolNotes []string
+	Messages  []qa.Message
+	ToolMode  string
 }
 
-// prepareAsk 加载技能、叠加提示词并执行显式绑定的工具。
-//
-// conversationID 在首次问答时为空；调用记录按「谁 + 哪一轮」记，会话号后续由 done 回执。
-func (s *Server) prepareAsk(ctx context.Context, c auth.Claims, question string) askContext {
-	result := askContext{Active: skill.Active{Enabled: false}}
+type toolModel interface {
+	DecideTools(context.Context, []qa.Message, []qa.Tool) ([]qa.ToolCall, error)
+	StreamMessages(context.Context, []qa.Message) (<-chan qa.StreamEvent, error)
+}
+type toolSession struct {
+	ID    string
+	Turn  int64
+	Agent int64
+}
+type toolBinding struct {
+	ref    string
+	tool   mcpclient.Tool
+	server int64
+}
+
+func (s *Server) prepareAsk(ctx context.Context, c auth.Claims, question string, cites []qa.Citation, session toolSession) askContext {
 	active, system, err := s.skills.Load(ctx, c.ClassID)
 	if err != nil {
-		// 技能查询失败：按无技能继续（SK2.3 / R5.11）。
-		slog.ErrorContext(ctx, "skill_load_failed",
-			"request_id", requestIDFrom(ctx), "error", err.Error())
+		slog.ErrorContext(ctx, "skill_load_failed", "request_id", requestIDFrom(ctx))
 	}
-	result.Active = active
-	result.System = system
-	result.PromptVersion = qa.BasePromptVersion
+	result := askContext{Active: active, System: system, PromptVersion: qa.BasePromptVersion, ToolCalls: []mcpclient.ToolEvent{}}
 	if active.Enabled {
 		result.PromptVersion = fmt.Sprintf("%s;skill:%s:v%d", qa.BasePromptVersion, active.Name, active.Version)
 	}
-	result.ToolCalls = []mcpclient.ToolEvent{}
-
-	if !active.Enabled || len(active.ToolRefs) == 0 {
-		return result
-	}
-
-	// 按班加载已连接服务器的工具清单，供引用解析与参数校验。
-	servers, err := s.mcp.ListMCPServers(ctx, c.ClassID)
-	if err != nil {
-		slog.ErrorContext(ctx, "mcp_servers_load_failed",
-			"request_id", requestIDFrom(ctx), "error", err.Error())
-		return result
-	}
-	index := make(map[string]store.MCPServer)
-	for _, sv := range servers {
-		index[sv.Name] = sv
-	}
-
-	calls := 0
-	for round, ref := range active.ToolRefs {
-		if !mcpclient.WithinLimits(round+1, calls) {
-			// 超限：优雅降级，停止调用，用已有信息作答（MC3.3）。
-			result.ToolCalls = append(result.ToolCalls, mcpclient.ToolEvent{
-				ToolRef: ref, Result: mcpclient.ResultDenied, Reason: "调用次数超过上限，已改用已有信息作答",
-			})
-			break
-		}
-		parts := strings.SplitN(ref, "@", 2)
-		if len(parts) != 2 {
-			result.ToolCalls = append(result.ToolCalls, mcpclient.ToolEvent{
-				ToolRef: ref, Result: mcpclient.ResultDenied, Reason: "工具引用格式错误",
-			})
-			s.recordToolCall(ctx, c, ref, mcpclient.ResultDenied, "格式错误", round+1)
-			continue
-		}
-		sv, ok := index[parts[1]]
-		if !ok || !sv.Connected {
-			result.ToolCalls = append(result.ToolCalls, mcpclient.ToolEvent{
-				ToolRef: ref, Result: mcpclient.ResultDenied, Reason: "工具服务不存在或未连接",
-			})
-			s.recordToolCall(ctx, c, ref, mcpclient.ResultDenied, "未连接", round+1)
-			continue
-		}
-		client, err := s.mcpClientFor(ctx, sv)
-		if err != nil {
-			slog.ErrorContext(ctx, "mcp_token_failed", "request_id", requestIDFrom(ctx), "error", err.Error())
-			result.ToolCalls = append(result.ToolCalls, mcpclient.ToolEvent{
-				ToolRef: ref, Result: mcpclient.ResultDenied, Reason: "读取令牌失败",
-			})
-			continue
-		}
-		tools := make([]mcpclient.Tool, 0, len(sv.Tools))
-		for _, t := range sv.Tools {
-			tools = append(tools, mcpclient.Tool{Name: t.Name, Description: t.Description, InputSchema: t.InputSchema})
-		}
-		out := mcpclient.Execute(ctx, mcpclient.CallRequest{
-			ToolRef: ref,
-			// 无网关时按显式绑定调用；参数取问题的主题词（formula_hint 需要 topic）。
-			Arguments: map[string]any{"topic": question},
-			ActorID:   c.UserID,
-			ActorName: c.Name,
-			Tools:     tools,
-			Client:    client,
-			Round:     round + 1,
-		})
-		result.ToolCalls = append(result.ToolCalls, out.Event)
-		if out.Text != "" {
-			result.ToolNotes = append(result.ToolNotes, fmt.Sprintf("[工具 %s 返回的数据] %s", ref, out.Text))
-		}
-		s.recordToolCall(ctx, c, ref, out.Event.Result, out.Event.Reason, round+1)
-		calls++
+	result.Messages = []qa.Message{{Role: "system", Content: system}, {Role: "user", Content: qa.UserPrompt(question, cites)}}
+	if len(cites) > 0 || !s.qa.LLMEnabled() {
+		s.planTools(ctx, c, question, session, &result)
 	}
 	return result
 }
 
-func (s *Server) recordToolCall(ctx context.Context, c auth.Claims, ref, result, detail string, round int) {
+func (s *Server) planTools(ctx context.Context, c auth.Claims, question string, session toolSession, out *askContext) {
+	if len(out.Active.ToolRefs) == 0 || s.mcp == nil {
+		return
+	}
+	servers, err := s.mcp.ListMCPServers(ctx, c.ClassID)
+	if err != nil {
+		out.ToolMode = "unavailable"
+		return
+	}
+	bindings := map[string]toolBinding{}
+	declarations := []qa.Tool{}
+	for _, ref := range out.Active.ToolRefs {
+		name, serverName, ok := strings.Cut(ref, "@")
+		if !ok {
+			continue
+		}
+		for _, sv := range servers {
+			if sv.Name != serverName {
+				continue
+			}
+			if !sv.Connected {
+				event := mcpclient.ToolEvent{ToolRef: ref, Result: mcpclient.ResultDenied, Reason: "工具服务已断开"}
+				out.ToolCalls = append(out.ToolCalls, event)
+				s.recordToolCall(ctx, c, session, event, 1)
+				continue
+			}
+			for _, t := range sv.Tools {
+				if t.Name != name {
+					continue
+				}
+				alias := name
+				if _, exists := bindings[alias]; exists {
+					alias = fmt.Sprintf("campus_%d_%d", sv.ID, len(bindings))
+				}
+				bindings[alias] = toolBinding{ref: ref, server: sv.ID, tool: mcpclient.Tool{Name: name, Description: t.Description, InputSchema: t.InputSchema}}
+				declarations = append(declarations, qa.Tool{Type: "function", Function: qa.Function{Name: alias, Description: t.Description, Parameters: t.InputSchema}})
+			}
+		}
+	}
+	if len(bindings) == 0 {
+		return
+	}
+	if !s.qa.LLMEnabled() {
+		out.ToolMode = "explicit"
+		for i, d := range declarations {
+			if !mcpclient.WithinLimits(i+1, i) {
+				break
+			}
+			b := bindings[d.Function.Name]
+			outcome := s.runBoundTool(ctx, c, session, out.Active, b, map[string]any{"topic": question})
+			s.recordToolCall(ctx, c, session, outcome.Event, i+1)
+			out.ToolCalls = append(out.ToolCalls, outcome.Event)
+			if outcome.Text != "" {
+				out.ToolNotes = append(out.ToolNotes, outcome.Text)
+			}
+		}
+		return
+	}
+	model, ok := s.qa.(toolModel)
+	if !ok {
+		return
+	}
+	out.ToolMode = "model"
+	count := 0
+	for round := 1; round <= mcpclient.MaxRounds && count < mcpclient.MaxCalls; round++ {
+		calls, e := model.DecideTools(ctx, out.Messages, declarations)
+		if e != nil {
+			out.ToolMode = "unavailable"
+			return
+		}
+		if len(calls) == 0 {
+			return
+		}
+		if len(calls) > mcpclient.MaxCalls-count {
+			calls = calls[:mcpclient.MaxCalls-count]
+		}
+		for i := range calls {
+			if calls[i].ID == "" {
+				calls[i].ID = fmt.Sprintf("call_%d_%d", round, i)
+			}
+		}
+		out.Messages = append(out.Messages, qa.Message{Role: "assistant", ToolCalls: calls})
+		for _, call := range calls {
+			count++
+			b, authorized := bindings[call.Function.Name]
+			event := mcpclient.ToolEvent{ToolRef: call.Function.Name, Result: mcpclient.ResultDenied, Reason: "工具未获授权"}
+			outcome := mcpclient.CallOutcome{Event: event}
+			if authorized {
+				var args map[string]any
+				if len(call.Function.Arguments) <= 16384 && json.Unmarshal([]byte(call.Function.Arguments), &args) == nil && args != nil {
+					outcome = s.runBoundTool(ctx, c, session, out.Active, b, args)
+				} else {
+					outcome.Event.ToolRef = b.ref
+					outcome.Event.Reason = "工具参数格式无效"
+				}
+			}
+			s.recordToolCall(ctx, c, session, outcome.Event, round)
+			out.ToolCalls = append(out.ToolCalls, outcome.Event)
+			data := outcome.Text
+			if data == "" {
+				data = "工具状态：" + outcome.Event.Result
+			}
+			out.Messages = append(out.Messages, qa.Message{Role: "tool", ToolCallID: call.ID, Content: data})
+			if outcome.Text != "" {
+				out.ToolNotes = append(out.ToolNotes, outcome.Text)
+			}
+		}
+	}
+}
+
+func (s *Server) runBoundTool(ctx context.Context, c auth.Claims, session toolSession, active skill.Active, b toolBinding, args map[string]any) mcpclient.CallOutcome {
+	denied := mcpclient.CallOutcome{Event: mcpclient.ToolEvent{ToolRef: b.ref, Result: mcpclient.ResultDenied, Reason: "工具绑定或连接已失效"}}
+	if session.Agent != 0 {
+		a, err := s.st.Agent(ctx, c.ClassID, session.Agent)
+		if err != nil || !a.Enabled || !slices.Contains(a.Skills, active.ID) {
+			return denied
+		}
+	}
+	if s.skillsRW != nil && active.ID != 0 {
+		sk, err := s.skillsRW.GetSkillByID(ctx, c.ClassID, active.ID)
+		if err != nil || !sk.Enabled || !slices.Contains(sk.ToolRefs, b.ref) {
+			return denied
+		}
+	}
+	sv, err := s.mcp.GetMCPServerByID(ctx, c.ClassID, b.server)
+	if err != nil || !sv.Connected || b.ref != b.tool.Name+"@"+sv.Name {
+		return denied
+	}
+	for _, t := range sv.Tools {
+		if t.Name == b.tool.Name {
+			client, e := s.mcpClientFor(ctx, sv)
+			if e != nil {
+				return denied
+			}
+			return mcpclient.Execute(ctx, mcpclient.CallRequest{ToolRef: b.ref, Arguments: args, Tools: []mcpclient.Tool{{Name: t.Name, Description: t.Description, InputSchema: t.InputSchema}}, Client: client})
+		}
+	}
+	return denied
+}
+
+func (s *Server) recordToolCall(ctx context.Context, c auth.Claims, session toolSession, event mcpclient.ToolEvent, round int) {
 	err := s.mcp.RecordMCPCall(ctx, store.MCPCall{
 		ClassID: c.ClassID, ActorID: c.UserID, ActorName: c.Name,
-		ToolRef: ref, Result: result, Round: round, Detail: detail,
+		ConversationID: session.ID, TurnID: session.Turn, ToolRef: event.ToolRef, Result: event.Result, Round: round, Detail: event.Reason,
 	})
 	if err != nil {
 		slog.ErrorContext(ctx, "mcp_call_record_failed",

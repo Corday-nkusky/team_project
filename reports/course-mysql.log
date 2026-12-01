@@ -1,0 +1,14 @@
+=== RUN   TestCredentialBoundToClassAndName
+--- PASS: TestCredentialBoundToClassAndName (0.00s)
+=== RUN   TestContentHashIsDerivedFromBusinessInput
+--- PASS: TestContentHashIsDerivedFromBusinessInput (0.00s)
+=== RUN   TestIdempotencyKeysAreStableAndScoped
+--- PASS: TestIdempotencyKeysAreStableAndScoped (0.00s)
+=== RUN   TestClipError
+--- PASS: TestClipError (0.00s)
+=== RUN   TestUploadRollbackAndRetry
+=== RUN   TestUploadRollbackAndRetry/course_transactions_leases_and_credentials
+--- PASS: TestUploadRollbackAndRetry (1.19s)
+    --- PASS: TestUploadRollbackAndRetry/course_transactions_leases_and_credentials (0.34s)
+PASS
+ok  	github.com/Corday-nkusky/team_project/backend/internal/store	2.072s

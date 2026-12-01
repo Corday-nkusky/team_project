@@ -26,5 +26,5 @@ if (security) {
   run("安全门禁", process.execPath, ["scripts/security-gate.mjs"]);
 } else {
   console.log("== check（Node 入口）==");
-  run("质量门禁", process.execPath, ["scripts/quality-gate.mjs"]);
+  run("质量门禁", process.execPath, ["scripts/quality-gate.mjs", "--with-api"]);
 }

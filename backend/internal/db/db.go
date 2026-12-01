@@ -232,7 +232,10 @@ func Migrate(ctx context.Context, conn *sql.DB) error {
 	if err := migrateAuditObservability(ctx, conn); err != nil {
 		return err
 	}
-	return migrateChunkSeqUnique(ctx, conn)
+	if err := migrateChunkSeqUnique(ctx, conn); err != nil {
+		return err
+	}
+	return migrateAssistant(ctx, conn)
 }
 
 // migrateAuditObservability 只增列与索引；旧审计行保留，默认用量为 1、耗时为 0。

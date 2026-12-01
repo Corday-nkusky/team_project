@@ -9,11 +9,12 @@ import (
 // conversationRow 是历史问答列表的一行。citations 原样透传（H1.1），
 // 不重新检索、不拼接回答，也不把 user_id / class_id 暴露给客户端。
 type conversationRow struct {
-	ID        int64           `json:"id"`
-	Question  string          `json:"question"`
-	Answer    string          `json:"answer"`
-	Citations json.RawMessage `json:"citations"`
-	CreatedAt time.Time       `json:"created_at"`
+	ID            int64           `json:"id"`
+	ToolSessionID string          `json:"tool_session_id,omitempty"`
+	Question      string          `json:"question"`
+	Answer        string          `json:"answer"`
+	Citations     json.RawMessage `json:"citations"`
+	CreatedAt     time.Time       `json:"created_at"`
 }
 
 // ListConversationsJSON 按「本人 + 本班」倒序取最近的完整问答，返回 JSON 数组。
@@ -23,7 +24,7 @@ type conversationRow struct {
 // （早期数据）时归一为 []，保证客户端拿到的永远是数组。
 func (s *Store) ListConversationsJSON(ctx context.Context, userID, classID int64, limit int) (json.RawMessage, error) {
 	rows, err := s.DB.QueryContext(ctx,
-		`SELECT id, question, answer, citations, created_at
+		`SELECT id, question, answer, citations, created_at,COALESCE(tool_session_id,'')
 		 FROM conversations WHERE user_id = ? AND class_id = ?
 		 ORDER BY id DESC LIMIT ?`, userID, classID, limit)
 	if err != nil {
@@ -35,7 +36,7 @@ func (s *Store) ListConversationsJSON(ctx context.Context, userID, classID int64
 	for rows.Next() {
 		var c conversationRow
 		var cites []byte
-		if err := rows.Scan(&c.ID, &c.Question, &c.Answer, &cites, &c.CreatedAt); err != nil {
+		if err := rows.Scan(&c.ID, &c.Question, &c.Answer, &cites, &c.CreatedAt, &c.ToolSessionID); err != nil {
 			return nil, err
 		}
 		if len(cites) == 0 || string(cites) == "null" || !json.Valid(cites) {

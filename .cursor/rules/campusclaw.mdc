@@ -1,0 +1,15 @@
+---
+description: CampusClaw 工程验收与 AI 代码核查
+alwaysApply: true
+---
+执行仓库根目录 AGENTS.md 的变更流程、权限边界、七类核查及完成定义。逐条留下用例或报告。
+
+| 核查对象 | 检查手段 |
+| --- | --- |
+| 接口入口 | HTTP 负向断言覆盖 400、401、403、404，逐路由对照 OpenAPI |
+| 业务逻辑 | 对照 OpenSpec 的 GIVEN、WHEN、THEN，执行对应场景 |
+| 数据库 | 真实 MySQL 做唯一约束、事务回滚与过期租约测试 |
+| 公共函数 | Go 单测覆盖边界，运行 go vet |
+| 错误处理 | 测试依赖不可用、中断、重试和错误体 |
+| 安全 | 执行 make check-security 和跨班授权断言 |
+| 性能 | 按 reports/bench.md 的参数实测吞吐、P95 与错误率 |

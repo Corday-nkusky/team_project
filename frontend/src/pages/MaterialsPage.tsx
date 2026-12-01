@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { listMaterials, reindex, uploadFile, uploadText, waitForTask,
   type Material, type User } from '../api'
+import MaterialSearch from '../components/MaterialSearch'
 import Icon from '../components/Icon'
 import MaterialReader, { type MaterialReaderHandle } from '../components/MaterialReader'
 
@@ -175,6 +176,7 @@ export default function MaterialsPage({ user }: { user: User }) {
           <div className="material-count"><strong>{items.length}</strong><span>份材料</span></div>
         </div>
 
+        <MaterialSearch onOpen={(hit, trigger) => readerRef.current?.open(hit.material_id, { title: hit.material_title, snippet: hit.snippet, charStart: hit.char_start, charEnd: hit.char_end, trigger })} />
         {!loading && !loadError && items.length > 0 && (
           <div className="material-summary">
             <span><i className="summary-dot ready" />{readyCount} 份可检索</span>

@@ -3,14 +3,23 @@ import { clearSession, getCurrentUser, logout, setUnauthorizedHandler, type User
 import Icon, { type IconName } from './components/Icon'
 import LoginPage from './pages/LoginPage'
 import MaterialsPage from './pages/MaterialsPage'
+import ThreadsPage from './pages/ThreadsPage'
+import AgentsPage from './pages/AgentsPage'
 import AskPage from './pages/AskPage'
 import SkillsPage from './pages/SkillsPage'
 import ObservabilityPage from './pages/ObservabilityPage'
 
-type Tab = 'ask' | 'materials' | 'skills' | 'observability'
+import HomePage, { type Tab } from './pages/HomePage'
+import PracticePage from './pages/PracticePage'
+import AuditPage from './pages/AuditPage'
 
 const NAV: Array<{ id: Tab; label: string; icon: IconName }> = [
+  { id: 'home', label: '班级主页', icon: 'class' },
+  { id: 'practices', label: '班级作业', icon: 'materials' },
+  { id: 'audit', label: '操作审计', icon: 'clock' },
   { id: 'ask', label: '提问问答', icon: 'ask' },
+  { id: 'threads', label: '助手会话', icon: 'ask' },
+  { id: 'agents', label: '助手配置', icon: 'shield' },
   { id: 'materials', label: '教学材料', icon: 'materials' },
   { id: 'skills', label: '技能与工具', icon: 'shield' },
   { id: 'observability', label: '运行观测', icon: 'clock' },
@@ -18,7 +27,7 @@ const NAV: Array<{ id: Tab; label: string; icon: IconName }> = [
 
 export default function App() {
   const [user, setUser] = useState<User | null>(() => getCurrentUser())
-  const [tab, setTab] = useState<Tab>('ask')
+  const [tab, setTab] = useState<Tab>(() => NAV.find(t => '#' + t.id === window.location.hash)?.id ?? 'home')
   const [loggingOut, setLoggingOut] = useState(false)
 
   // 续期彻底失败时回到登录页。
@@ -26,6 +35,7 @@ export default function App() {
     setUnauthorizedHandler(() => setUser(null))
   }, [])
 
+  const open = (id: Tab) => { setTab(id); window.history.replaceState(null, '', window.location.pathname + window.location.search + '#' + id) }
   if (!user) {
     return <LoginPage onSignedIn={setUser} />
   }
@@ -40,14 +50,20 @@ export default function App() {
     } finally {
       clearSession()
       setUser(null)
+      open('home')
       setLoggingOut(false)
     }
   }
 
   // 技能、工具与运行观测是教师功能，学生不显示入口。
-  const nav = NAV.filter((item) => (item.id !== 'skills' && item.id !== 'observability') || user.role === 'teacher')
-  const activeTab: Tab = (tab === 'skills' || tab === 'observability') && user.role !== 'teacher' ? 'ask' : tab
+  const nav = NAV.filter((item) => (item.id !== 'audit' && item.id !== 'agents' && item.id !== 'skills' && item.id !== 'observability') || user.role === 'teacher')
+  const activeTab: Tab = (tab === 'audit' || tab === 'agents' || tab === 'skills' || tab === 'observability') && user.role !== 'teacher' ? 'ask' : tab
   const heading = {
+    home: ['', user.class_name + ' · 班级主页', user.role === 'teacher' ? '管理讲义、助手与班级作业。' : '查找讲义、向助手提问，或继续完成作业。'],
+    practices: ['', '班级作业', user.role === 'teacher' ? '从讲义出题，查看提交并复核成绩。' : '回看原文，完成作答与订正。'],
+    audit: ['', '操作审计', '查看本班成员的操作、时间和结果。'],
+    threads: ['', '助手会话', '选择本班助手，围绕同一问题连续追问。'],
+    agents: ['', '助手配置', '设置角色、讲义范围和可用技能。'],
     ask: ['GROUNDED Q&A', '从班级资料里，找到答案', '每一个回答都有材料依据，每一处引用都能回看。'],
     materials: ['CLASS LIBRARY', '班级材料，有序沉淀', '上传、索引与检索，都严格限定在当前班级。'],
     skills: ['AI CAPABILITIES', '技能与 MCP 工具', '配置解题引导与工具服务，所有操作按班级隔离。'],
@@ -72,7 +88,7 @@ export default function App() {
             <button
               key={item.id}
               className={`nav-item ${activeTab === item.id ? 'active' : ''}`}
-              onClick={() => setTab(item.id)}
+              onClick={() => open(item.id)}
               aria-current={activeTab === item.id ? 'page' : undefined}
             >
               <Icon name={item.icon} size={20} />
@@ -119,7 +135,12 @@ export default function App() {
         </header>
 
         <div className="page-content">
+          {activeTab === 'home' && <HomePage user={user} open={open} />}
+          {activeTab === 'practices' && <PracticePage user={user} />}
+          {activeTab === 'audit' && <AuditPage />}
           {activeTab === 'ask' && <AskPage />}
+          {activeTab === 'agents' && <AgentsPage />}
+          {activeTab === 'threads' && <ThreadsPage key={user.id} user={user} />}
           {activeTab === 'materials' && <MaterialsPage user={user} />}
           {activeTab === 'skills' && <SkillsPage />}
           {activeTab === 'observability' && <ObservabilityPage />}

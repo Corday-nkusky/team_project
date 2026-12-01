@@ -1,0 +1,9 @@
+正常 keyword HTTP 200 命中本轮原文
+正常 vector HTTP 200 命中本轮原文
+正常 hybrid HTTP 200 命中本轮原文
+暂停 keyword HTTP 200 命中本轮原文
+暂停 vector HTTP 503 vector_unavailable
+暂停 hybrid HTTP 503 vector_unavailable
+恢复 keyword HTTP 200 命中本轮原文
+恢复 vector HTTP 200 命中本轮原文
+恢复 hybrid HTTP 200 命中本轮原文

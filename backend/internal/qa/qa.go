@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sort"
 	"strings"
 	"sync"
 
@@ -26,12 +27,16 @@ var ErrPermanent = errors.New("不可重试的索引失败")
 
 // Citation 是回答所依据的一条材料片段；Snippet 为该切片的完整原文。
 type Citation struct {
-	Index         int    `json:"index"`
-	MaterialID    int64  `json:"material_id"`
-	MaterialTitle string `json:"material_title"`
-	ChunkID       int64  `json:"chunk_id"`
-	Snippet       string `json:"snippet"`
-	VectorMatch   bool   `json:"vector_match,omitempty"`
+	Seq           int      `json:"seq"`
+	Start         int      `json:"char_start"`
+	End           int      `json:"char_end"`
+	Index         int      `json:"index"`
+	MaterialID    int64    `json:"material_id"`
+	MaterialTitle string   `json:"material_title"`
+	ChunkID       int64    `json:"chunk_id"`
+	Snippet       string   `json:"snippet"`
+	VectorMatch   bool     `json:"vector_match,omitempty"`
+	VectorScore   *float64 `json:"vector_score,omitempty"`
 	// Context 是补进提示词的语境（结构路径 + 相邻片），不进引用清单、不序列化。
 	Context string `json:"-"`
 }
@@ -99,7 +104,7 @@ func (s *Service) Index(ctx context.Context, materialID, classID int64, content 
 	seeds := make([]store.ChunkSeed, len(parts))
 	embedTexts := make([]string, len(parts))
 	for i, p := range parts {
-		seeds[i] = store.ChunkSeed{Text: p.Text, HeadingPath: p.HeadingPath}
+		seeds[i] = store.ChunkSeed{Start: p.Start, End: p.End, Text: p.Text, HeadingPath: p.HeadingPath}
 		embedTexts[i] = p.EmbedText
 	}
 	chunks, err := s.store.ReplaceChunks(ctx, materialID, classID, seeds)
@@ -197,7 +202,7 @@ func (s *Service) classIndex(ctx context.Context, classID int64) (*retrieval.Ind
 		}
 		docs[i] = retrieval.Doc{
 			ID: c.ID, MaterialID: c.MaterialID, Seq: c.Seq,
-			Text: c.Text, HeadingPath: c.HeadingPath, MaterialTitle: c.MaterialTitle,
+			Text: c.Text, HeadingPath: c.HeadingPath, MaterialTitle: c.MaterialTitle, Start: c.Start, End: c.End,
 		}
 	}
 	built := retrieval.NewIndex()
@@ -227,7 +232,7 @@ const (
 	VectorAvailable   VectorStatus = "available"
 )
 
-func (s *Service) denseSearch(ctx context.Context, classID int64, question string, limit int) ([][]int64, map[int64]float64, float64, VectorStatus) {
+func (s *Service) denseSearch(ctx context.Context, classID int64, question string, limit int, materials []int64) ([][]int64, map[int64]float64, float64, VectorStatus) {
 	if !s.llm.Enabled() {
 		return nil, nil, 0, VectorDisabled
 	}
@@ -242,7 +247,7 @@ func (s *Service) denseSearch(ctx context.Context, classID int64, question strin
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			hits, err := s.vec.Search(ctx, Collection, vector, classID, limit)
+			hits, err := s.vec.SearchScope(ctx, Collection, vector, classID, limit, materials)
 			if err != nil {
 				return
 			}
@@ -310,24 +315,40 @@ func (s *Service) Retrieve(ctx context.Context, classID int64, question string) 
 }
 
 func (s *Service) retrieveFromIndex(ctx context.Context, idx *retrieval.Index, classID int64, question string, terms []string) ([]Citation, VectorStatus) {
+	return s.rankScope(ctx, idx, classID, question, terms, "hybrid", nil)
+}
+
+func (s *Service) rankScope(ctx context.Context, idx *retrieval.Index, classID int64, question string, terms []string, mode string, materials []int64) ([]Citation, VectorStatus) {
 	limit := s.candidateLimit()
-
-	lists := [][]int64{
-		idx.Search(terms, limit),
-		idx.SearchHeading(terms, limit),
+	var lists [][]int64
+	var allow map[int64]bool
+	if materials != nil {
+		allow = make(map[int64]bool, len(materials))
+		for _, id := range materials {
+			allow[id] = true
+		}
 	}
-
-	// 语义路：一次批量 Embed，得到原句与概念短语的多个查询向量后并行检索。
-	denseLists, vecScores, queryBest, vectorStatus := s.denseSearch(ctx, classID, question, limit)
-	lists = append(lists, denseLists...)
-
+	if mode != "vector" {
+		lists = append(lists, idx.SearchScope(terms, limit, allow), idx.HeadingScope(terms, limit, allow))
+	}
+	var vecScores map[int64]float64
+	var queryBest float64
+	vectorStatus := VectorSkipped
+	if mode != "keyword" {
+		var dense [][]int64
+		dense, vecScores, queryBest, vectorStatus = s.denseSearch(ctx, classID, question, limit, materials)
+		lists = append(lists, dense...)
+	}
 	// 只有融合后仍在本班词面索引里的 ID 才进入候选：Qdrant 返回的任何
 	// 跨班点、陈旧点或状态非 ready 的点都在这里被丢弃。
 	fused := retrieval.FuseRRF(lists, limit)
 	cands := make([]retrieval.Candidate, 0, len(fused))
 	for rank, id := range fused {
 		d, ok := idx.Doc(id)
-		if !ok {
+		if !ok || (allow != nil && !allow[d.MaterialID]) {
+			continue
+		}
+		if mode == "vector" && vecScores[id] < s.minVecScore {
 			continue
 		}
 		cands = append(cands, retrieval.Candidate{
@@ -345,9 +366,19 @@ func (s *Service) retrieveFromIndex(ctx context.Context, idx *retrieval.Index, c
 		QueryVecScore: queryBest,
 	})
 
+	if mode == "vector" {
+		// The explicit dense endpoint ranks by actual vector similarity, independent of lexical overlap.
+		sort.SliceStable(ranked, func(i, j int) bool {
+			if ranked[i].VecScore == ranked[j].VecScore {
+				return ranked[i].ID < ranked[j].ID
+			}
+			return ranked[i].VecScore > ranked[j].VecScore
+		})
+	}
 	var withEvidence []retrieval.Candidate
 	for _, c := range ranked {
-		if c.Evidence {
+		keywordMatch := mode == "keyword" && (c.HeadingHit || (c.Hits > 0 && c.Coverage >= s.minCoverage))
+		if c.Evidence || keywordMatch || mode == "vector" {
 			withEvidence = append(withEvidence, c)
 		}
 	}
@@ -358,14 +389,19 @@ func (s *Service) retrieveFromIndex(ctx context.Context, idx *retrieval.Index, c
 
 	out := make([]Citation, 0, len(picked))
 	for i, c := range picked {
-		_, vectorMatch := vecScores[c.ID]
+		score, vectorMatch := vecScores[c.ID]
+		var confidence *float64
+		if vectorMatch {
+			confidence = &score
+		}
 		out = append(out, Citation{
-			Index:         i + 1,
+			Index: i + 1, Seq: c.Doc.Seq, Start: c.Doc.Start, End: c.Doc.End,
 			MaterialID:    c.Doc.MaterialID,
 			MaterialTitle: c.Doc.MaterialTitle,
 			ChunkID:       c.ID,
 			Snippet:       strings.TrimSpace(c.Doc.Text),
 			VectorMatch:   vectorMatch,
+			VectorScore:   confidence,
 			Context:       s.contextOf(idx, c.Doc),
 		})
 	}

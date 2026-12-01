@@ -23,14 +23,19 @@ export interface Material {
 
 /** 单篇材料详情：正文只在阅读时按 id 获取，不进入列表响应。 */
 export interface MaterialDetail extends Material {
+  files?: MaterialFile[]
   content: string
 }
 
 export interface Citation {
+  vector_score?: number
   index: number
   material_id: number
   material_title: string
   chunk_id: number
+  seq?: number
+  char_start?: number
+  char_end?: number
   snippet: string
 }
 
@@ -55,6 +60,7 @@ export interface Skill {
   name: string
   kind: string
   enabled: boolean
+  applies_when?: string
   instruction: string
   tool_refs: string[]
   version: number
@@ -84,6 +90,7 @@ export interface MCPCall {
   result: 'ok' | 'denied' | 'error'
   actor_name: string
   conversation_id?: string
+  turn_id?: number
   round: number
   detail?: string
   created_at: string
@@ -355,15 +362,15 @@ export interface AskHandlers {
  * 注意：不复用 EventSource——它只支持 GET，而本接口是带鉴权头的 POST。
  * 返回的 AbortController 供调用方在组件卸载 / 用户中断时取消。
  */
-export function streamAsk(question: string, handlers: AskHandlers): AbortController {
+export function streamAsk(question: string, handlers: AskHandlers, thread?: { id: number; key: string }): AbortController {
   const controller = new AbortController()
 
   ;(async () => {
     let resp: Response
     try {
-      resp = await request('/api/ask', {
+      resp = await request(thread ? `/api/threads/${thread.id}/messages` : '/api/ask', {
         method: 'POST',
-        body: JSON.stringify({ question }),
+        body: JSON.stringify(thread ? { question, client_message_id: thread.key } : { question }),
         signal: controller.signal,
       })
     } catch (e) {
@@ -475,6 +482,7 @@ export async function saveSkill(input: {
   name: string
   kind?: string
   enabled: boolean
+  applies_when?: string
   instruction: string
   tool_refs: string[]
 }): Promise<Skill> {
@@ -561,8 +569,47 @@ export async function listMCPCalls(limit = 20): Promise<MCPCall[]> {
   return data.items ?? []
 }
 
+export interface Practice { id: number; material_id: number; char_start: number; excerpt: string; question: string; rubric?: string; deadline: string }
+export interface Submission { id: number; practice_id: number; student: string; answer: string; score: number | null; teacher_score: number | null; machine_score: number | null; evidence: string; concept: string; correction: string; status: string; version: number; task_id: string }
+export interface MaterialFile { id: number; name: string; media_type: string; sha256: string }
+export interface Agent { id: number; name: string; enabled?: boolean; role_prompt?: string; material_ids?: number[]; skill_ids?: number[] }
+export interface Thread { id: number; agent_id: number; agent_name: string; title: string; enabled: boolean }
+export interface ThreadTurn {
+  id: number; question: string; answer: string
+  meta: { citations: Citation[]; no_evidence: boolean; degraded?: boolean; skill?: AskSkill; tool_calls?: ToolCallEvent[] }
+}
+export async function jsonAPI<T>(path: string, init?: RequestInit): Promise<T> {
+  const resp = await request(path, init)
+  const data = await resp.json()
+  if (!resp.ok) throw new Error(data?.error?.message ?? '请求失败，请重试')
+  return data as T
+}
+export async function searchMaterials(query: string, mode: string) {
+  return (await jsonAPI<{ hits: Citation[] }>('/api/materials/search', { method: 'POST', body: JSON.stringify({ query, mode }) })).hits
+}
+export async function downloadOriginal(material: number, file: MaterialFile) {
+  const resp = await request(`/api/materials/${material}/files/${file.id}/download`)
+  if (!resp.ok) throw new Error('下载失败，请重试')
+  const url = URL.createObjectURL(await resp.blob())
+  const a = document.createElement('a')
+  a.href = url
+  a.download = file.name
+  a.click()
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+export async function listAgents() { return (await jsonAPI<{ items: Agent[] }>('/api/agents')).items }
+export async function saveAgent(id: number, input: Omit<Agent, 'id'>) {
+  return jsonAPI<Agent>(id ? `/api/agents/${id}` : '/api/agents', { method: id ? 'PATCH' : 'POST', body: JSON.stringify(input) })
+}
+export async function listThreads(before = 0) { return (await jsonAPI<{ items: Thread[] }>(before ? `/api/threads?before=${before}` : '/api/threads')).items }
+export async function createThread(agent_id: number) { return jsonAPI<Thread>('/api/threads', { method: 'POST', body: JSON.stringify({ agent_id }) }) }
+export async function threadMessages(id: number, before = 0) {
+  return jsonAPI<{ thread: Thread; items: ThreadTurn[] }>(`/api/threads/${id}/messages${before ? '?before=' + before : ''}`)
+}
+
 // --- 教师运行观测（真实审计与请求窗口，无示例数据）---
 export interface Observability {
+  series?: Array<{ hour:string; kind:string; calls:number }>
   skills: Array<{ skill_name: string; calls: number; errors: number; usage_count: number; error_rate: number }>
   requests: Array<{ route: string; calls: number; errors: number; p95_ms: number }>
   queue_depth: number

@@ -1,5 +1,5 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react'
-import { getMaterial, type MaterialDetail } from '../api'
+import { downloadOriginal, getMaterial, type MaterialDetail } from '../api'
 import Icon from './Icon'
 
 /**
@@ -11,6 +11,8 @@ import Icon from './Icon'
 export interface MaterialReaderOptions {
   title?: string
   snippet?: string
+  charStart?: number
+  charEnd?: number
   trigger?: HTMLElement | null
 }
 
@@ -23,6 +25,8 @@ interface ReaderRequest {
   id: number
   title: string
   snippet: string
+  charStart?: number
+  charEnd?: number
   trigger: HTMLElement | null
 }
 
@@ -38,6 +42,7 @@ const MaterialReader = forwardRef<MaterialReaderHandle>(function MaterialReader(
   const [detail, setDetail] = useState<MaterialDetail | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
+  const [downloadError, setDownloadError] = useState('')
   const reqSeq = useRef(0)
   const panelRef = useRef<HTMLDivElement>(null)
   const closeRef = useRef<HTMLButtonElement>(null)
@@ -46,6 +51,7 @@ const MaterialReader = forwardRef<MaterialReaderHandle>(function MaterialReader(
   const load = useCallback(async (target: ReaderRequest) => {
     const seq = ++reqSeq.current
     setDetail(null)
+    setDownloadError('')
     setError('')
     setLoading(true)
     try {
@@ -65,6 +71,7 @@ const MaterialReader = forwardRef<MaterialReaderHandle>(function MaterialReader(
       id,
       title: options.title ?? '材料正文',
       snippet: options.snippet ?? '',
+      charStart: options.charStart, charEnd: options.charEnd,
       trigger: options.trigger ?? null,
     }
     setReq(target)
@@ -75,6 +82,7 @@ const MaterialReader = forwardRef<MaterialReaderHandle>(function MaterialReader(
     reqSeq.current += 1
     setReq(null)
     setDetail(null)
+    setDownloadError('')
     setError('')
     setLoading(false)
     requestAnimationFrame(() => req?.trigger?.focus())
@@ -91,7 +99,15 @@ const MaterialReader = forwardRef<MaterialReaderHandle>(function MaterialReader(
   }, [req])
 
   // 命中切片必须真的存在于正文里才高亮；找不到时照常显示全文并明确提示。
-  const hitIndex = detail && req?.snippet ? detail.content.indexOf(req.snippet) : -1
+  let hitIndex = -1
+  if (detail && req?.snippet) {
+    if (req.charStart != null && req.charEnd != null && req.charEnd > req.charStart && req.charStart >= 0) {
+      const chars = Array.from(detail.content)
+      if (chars.slice(req.charStart, req.charEnd).join('') === req.snippet) hitIndex = chars.slice(0, req.charStart).join('').length
+    } else {
+      hitIndex = detail.content.indexOf(req.snippet)
+    }
+  }
   useEffect(() => {
     if (hitIndex < 0) return
     const timer = window.setTimeout(() => hitRef.current?.scrollIntoView({ block: 'center' }), 0)
@@ -182,6 +198,13 @@ const MaterialReader = forwardRef<MaterialReaderHandle>(function MaterialReader(
             </div>
           )}
 
+          {detail && <div className="file-downloads">
+            {detail.files?.length ? detail.files.map(file => <button className="ghost" key={file.id} onClick={() => {
+              setDownloadError('')
+              void downloadOriginal(detail.id, file).catch(e => setDownloadError((e as Error).message))
+            }}>下载原件 · {file.name}</button>) : <span>仅有正文</span>}
+            {downloadError && <p role="alert">{downloadError}</p>}
+          </div>}
           {!loading && !error && detail && (
             detail.content.trim() ? (
               <>

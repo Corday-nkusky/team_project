@@ -3,6 +3,7 @@ package httpapi
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io/fs"
 	"net/http"
 	"strings"
@@ -96,6 +97,9 @@ func New(cfg config.Config, st *store.Store, svc *qa.Service, checker Checker, v
 
 // mcpClientFor 按登记构造客户端：令牌从库里读，URL 来自登记，绝不进日志。
 func (s *Server) mcpClientFor(ctx context.Context, sv store.MCPServer) (*mcpclient.Client, error) {
+	if !validHTTPURL(sv.BaseURL) {
+		return nil, errors.New("工具服务地址未获部署授权")
+	}
 	token, err := s.mcp.GetMCPAuthToken(ctx, sv.ClassID, sv.ID)
 	if err != nil {
 		return nil, err
@@ -123,6 +127,26 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("GET /api/me", s.requireAuth(http.HandlerFunc(s.handleMe)))
 	mux.HandleFunc("/api/me", methodNotAllowed(http.MethodGet))
 	mux.Handle("GET /api/materials", s.requireAuth(http.HandlerFunc(s.handleListMaterials)))
+	mux.Handle("GET /api/materials/{id}/files/{file_id}/download", s.requireAuth(http.HandlerFunc(s.handleDownload)))
+	mux.Handle("GET /api/practices", s.requireAuth(http.HandlerFunc(s.handlePractices)))
+	mux.Handle("POST /api/practices", s.requireAuth(s.requireTeacher(http.HandlerFunc(s.handlePublishPractice))))
+	mux.Handle("GET /api/practices/{id}", s.requireAuth(http.HandlerFunc(s.handlePractices)))
+	mux.Handle("POST /api/practices/{id}/submissions", s.requireAuth(http.HandlerFunc(s.handleSubmitPractice)))
+	mux.Handle("GET /api/practices/{id}/submissions", s.requireAuth(http.HandlerFunc(s.handleSubmissions)))
+	mux.Handle("GET /api/practice-jobs/{task_id}", s.requireAuth(http.HandlerFunc(s.handleSubmissions)))
+	mux.Handle("GET /api/practice-submissions/{id}", s.requireAuth(http.HandlerFunc(s.handleSubmissions)))
+	mux.Handle("PUT /api/practice-submissions/{id}/score", s.requireAuth(s.requireTeacher(http.HandlerFunc(s.handleScore))))
+	mux.Handle("POST /api/practice-submissions/{id}/hint", s.requireAuth(http.HandlerFunc(s.handlePracticeHint)))
+	mux.Handle("PUT /api/practice-submissions/{id}/correction", s.requireAuth(http.HandlerFunc(s.handleCorrect)))
+	mux.Handle("GET /api/me/practice-submissions", s.requireAuth(http.HandlerFunc(s.handleSubmissions)))
+	mux.Handle("GET /api/agents", s.requireAuth(http.HandlerFunc(s.handleAgents)))
+	mux.Handle("POST /api/agents", s.requireAuth(s.requireTeacher(http.HandlerFunc(s.handleSaveAgent))))
+	mux.Handle("PATCH /api/agents/{id}", s.requireAuth(s.requireTeacher(http.HandlerFunc(s.handleSaveAgent))))
+	mux.Handle("GET /api/threads", s.requireAuth(http.HandlerFunc(s.handleThreads)))
+	mux.Handle("POST /api/threads", s.requireAuth(http.HandlerFunc(s.handleCreateThread)))
+	mux.Handle("GET /api/threads/{id}/messages", s.requireAuth(http.HandlerFunc(s.handleMessages)))
+	mux.Handle("POST /api/threads/{id}/messages", s.requireAuth(http.HandlerFunc(s.handleSendMessage)))
+	mux.Handle("POST /api/materials/search", s.requireAuth(http.HandlerFunc(s.handleSearch)))
 	mux.Handle("GET /api/materials/{id}", s.requireAuth(http.HandlerFunc(s.handleGetMaterial)))
 	mux.HandleFunc("/api/materials/{id}", methodNotAllowed(http.MethodGet))
 	mux.Handle("POST /api/ask", s.requireAuth(http.HandlerFunc(s.handleAsk)))
@@ -150,7 +174,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/tasks/{task_id}", methodNotAllowed(http.MethodGet))
 
 	// 解题引导技能：读=登录，写=教师（spec SK1）。
-	mux.Handle("GET /api/skills", s.requireAuth(http.HandlerFunc(s.handleListSkills)))
+	mux.Handle("GET /api/skills", s.requireAuth(s.requireTeacher(http.HandlerFunc(s.handleListSkills))))
 	mux.HandleFunc("/api/skills", methodNotAllowed(http.MethodGet, http.MethodPost, http.MethodDelete))
 	mux.Handle("POST /api/skills", s.requireAuth(s.requireTeacher(http.HandlerFunc(s.handleUpsertSkill))))
 	mux.Handle("DELETE /api/skills/{id}", s.requireAuth(s.requireTeacher(http.HandlerFunc(s.handleDeleteSkill))))
@@ -190,7 +214,7 @@ func (s *Server) Handler() http.Handler {
 		static.ServeHTTP(w, r)
 	})
 
-	return s.withLogging(mux)
+	return s.withLogging(s.h5CORS(mux))
 }
 
 // methodNotAllowed 为已注册路径兜底未支持的方法，返回 JSON 405 并写明 Allow（spec R11.1）。

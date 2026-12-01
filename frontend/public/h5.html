@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <meta name="campus-api-origin" content="">
   <title>CampusClaw 轻量端</title>
   <style>
     :root { --brand:#4f46e5; --ink:#111827; --muted:#6b7280; --line:#e5e7eb; --ok:#059669; --bad:#dc2626; }
@@ -35,7 +36,7 @@
       <label>用户名<input id="user" value="teacher1" autocomplete="username"></label>
       <label>口令<input id="pass" type="password" value="teacher123" autocomplete="current-password"></label>
       <button id="loginBtn">登录</button>
-      <div id="loginState">第 2 步上传材料是教师权限，请用教师账号登录。</div>
+      <div id="loginState">教师上传讲义，学生提交本班作业。</div>
     </section>
 
     <section class="card hidden" id="submitCard">
@@ -47,6 +48,7 @@
       <div id="submitState"></div>
     </section>
 
+    <section class="card hidden" id="answerCard"><h2>提交班级作业</h2><label>选择作业<select id="practice"></select></label><label>我的作答<textarea id="answer" rows="4"></textarea></label><button id="answerBtn">提交并领取批改任务</button><div id="answerState"></div></section>
     <section class="card hidden" id="pollCard">
       <span class="step">第 3 步 · 轮询 pending → running → succeeded</span>
       <h2>任务进度</h2>
@@ -58,34 +60,55 @@
     <section class="card hidden" id="crossCard">
       <span class="step">第 4 步 · 换班查别班讲义返回 404</span>
       <h2>跨班隔离核验</h2>
-      <label>别班材料 id（班级 B 的讲义 id）<input id="otherId" type="number" value="2"></label>
+      <label>另一班的讲义编号<input id="otherId" type="number" value="2"></label>
       <button id="crossBtn" class="ghost">尝试读取</button>
       <div id="crossState"></div>
     </section>
 
+    <button id="switchUser" class="ghost hidden">退出并切换班级账号</button>
     <p style="font-size:12px;color:#9ca3af;text-align:center">轻量端与主应用共用 <code>/api</code> 与会话；登录、提交、读取均写入服务端审计日志。</p>
   </main>
   <script>
     const $ = (id) => document.getElementById(id)
     let token = sessionStorage.getItem('h5_access') || ''
-    let taskId = ''
+    let taskId = '', statusURL = '', role = sessionStorage.getItem('h5_role') || '', generation = 0
     const state = (id, msg, kind) => { const e = $(id); e.textContent = msg; e.className = 'state ' + (kind || 'info') }
+    const apiOrigin = document.querySelector('meta[name="campus-api-origin"]').content
     const headers = () => ({ 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) })
     async function req(path, opts = {}) {
-      const res = await fetch(path, { ...opts, headers: { ...headers(), ...(opts.headers || {}) } })
+      const res = await fetch(new URL(path, apiOrigin || location.origin), { ...opts, headers: { ...headers(), ...(opts.headers || {}) } })
       let body = null; try { body = await res.json() } catch (_) {}
       return { status: res.status, body }
     }
-    function showApp() {
+    async function showApp() {
       $('loginCard').classList.add('hidden')
-      ;['submitCard', 'pollCard', 'crossCard'].forEach((id) => $(id).classList.remove('hidden'))
+      ;['pollCard','crossCard','switchUser'].forEach(id => $(id).classList.remove('hidden'))
+      $(role === 'student' ? 'answerCard' : 'submitCard').classList.remove('hidden')
+      if(role==='student'){
+        const list=await req('/api/practices'); $('practice').replaceChildren()
+        if(list.status!==200){state('answerState','读取失败 · HTTP '+list.status,'bad');return}
+        for(const p of list.body.items.filter(p=>Date.parse(p.deadline)>Date.now())) $('practice').add(new Option(p.question,p.id))
+        if(!$('practice').options.length)state('answerState','本班暂无未截止作业')
+      }
     }
-    if (token) showApp()
+    if (token && role) showApp().catch(()=>state('loginState','网络请求失败','bad'))
+    $('switchUser').onclick=async()=>{
+      generation++
+      try{await req('/api/logout',{method:'POST',body:JSON.stringify({refresh_token:sessionStorage.getItem('h5_refresh')||''})})}
+      finally {for(const k of ['h5_access','h5_refresh','h5_role'])sessionStorage.removeItem(k);location.reload()}
+    }
+    $('answerBtn').onclick=async()=>{
+      if(!$('practice').value || !$('answer').value.trim()){state('answerState','请选择作业并填写作答','bad');return}
+      const r=await req('/api/practices/'+encodeURIComponent($('practice').value)+'/submissions',{method:'POST',body:JSON.stringify({answer:$('answer').value})})
+      if(r.status===202){taskId=r.body.task_id;statusURL=r.body.status_url;state('answerState','HTTP 202 · '+taskId,'ok')}
+      else state('answerState','提交失败 · HTTP '+r.status,'bad')
+    }
 
     $('loginBtn').onclick = async () => {
       state('loginState', '登录中…')
       const r = await req('/api/login', { method: 'POST', body: JSON.stringify({ username: $('user').value, password: $('pass').value }) })
       if (r.status === 200 && r.body && r.body.access_token) {
+        role=r.body.user.role; sessionStorage.setItem('h5_role',role); sessionStorage.setItem('h5_refresh',r.body.refresh_token)
         token = r.body.access_token
         sessionStorage.setItem('h5_access', token)
         state('loginState', `登录成功 · ${r.body.user.display_name}（${r.body.user.class_name}）`, 'ok')
@@ -100,7 +123,7 @@
       state('submitState', '提交中…')
       const r = await req('/api/materials', { method: 'POST', body: JSON.stringify({ title: $('title').value, content: $('content').value }) })
       if (r.status === 202 && r.body && r.body.task_id) {
-        taskId = r.body.task_id
+        taskId = r.body.task_id; statusURL=r.body.status_url
         state('submitState', `已受理 · HTTP 202\ntask_id=${taskId}\nstatus=${r.body.status}\n状态地址=${r.body.status_url}`, 'ok')
       } else {
         state('submitState', `提交失败：HTTP ${r.status} ${(r.body && r.body.error && r.body.error.message) || ''}`, 'bad')
@@ -112,12 +135,13 @@
       state('pollState', '轮询中…')
       let log = `task_id=${taskId}\n\n`, seen = []
       $('pollLog').textContent = log
-      for (let i = 0; i < 60; i++) {
-        const r = await req('/api/tasks/' + taskId)
+      const run=generation
+      for (let i = 0; i < 240 && run===generation; i++) {
+        const r = await req(statusURL || '/api/tasks/' + taskId)
         const s = (r.body && r.body.status) || ('HTTP ' + r.status)
         if (seen.indexOf(s) < 0) { seen.push(s); log += '→ ' + s + '\n'; $('pollLog').textContent = log }
-        if (['succeeded', 'failed', 'dead'].indexOf(s) >= 0) {
-          state('pollState', `终态：${s}（经历 ${seen.join(' → ')}）`, s === 'succeeded' ? 'ok' : 'bad')
+        if (['succeeded', 'failed', 'dead','skipped'].indexOf(s) >= 0) {
+          state('pollState', `终态：${s}（经历 ${seen.join(' → ')}）`, s === 'succeeded' || s==='skipped' ? 'ok' : 'bad')
           return
         }
         await new Promise((resolve) => setTimeout(resolve, 500))
@@ -127,7 +151,7 @@
 
     $('crossBtn').onclick = async () => {
       const id = $('otherId').value
-      const r = await req('/api/materials/' + id)
+      const r = await req('/api/materials/' + encodeURIComponent(id))
       if (r.status === 404) state('crossState', `读取别班材料 id=${id} → HTTP 404（跨班不可见，符合预期）`, 'ok')
       else if (r.status === 200) state('crossState', 'HTTP 200：该 id 属于本班，请换一个别班材料 id 重试', 'bad')
       else state('crossState', `HTTP ${r.status} ${(r.body && r.body.error && r.body.error.message) || ''}`, 'bad')

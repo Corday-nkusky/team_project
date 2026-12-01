@@ -112,7 +112,7 @@ export default function AskPage() {
   const openFullText = (cite: Citation, trigger: HTMLElement) => {
     readerRef.current?.open(cite.material_id, {
       title: cite.material_title,
-      snippet: cite.snippet,
+      snippet: cite.snippet, charStart: cite.char_start, charEnd: cite.char_end,
       trigger,
     })
   }

@@ -18,6 +18,7 @@ import (
 // HeadingPath 是「材料标题 > 章节 > 小节」的结构路径；
 // EmbedText 是送进 embedding 接口的文本（上下文前缀 + 正文），前缀不进入 Text。
 type Chunk struct {
+	Start, End  int
 	Seq         int
 	Text        string
 	HeadingPath string
@@ -41,37 +42,45 @@ func SplitDocument(title, content string, size, overlap int) []Chunk {
 	if overlap < 0 || overlap >= size {
 		overlap = size / 6
 	}
-	text := strings.ReplaceAll(content, "\r\n", "\n")
-	text = strings.ReplaceAll(text, "\r", "\n")
-
+	source := []rune(content)
 	var stack []heading
-	var buf []string
 	var out []Chunk
-
+	blockStart, blockEnd := -1, 0
 	flush := func() {
-		body := strings.TrimSpace(strings.Join(buf, "\n"))
-		buf = nil
-		if body == "" {
+		if blockStart < 0 {
 			return
 		}
 		path := headingPathOf(title, stack)
-		for _, piece := range splitBody(body, size, overlap) {
-			out = append(out, Chunk{
-				Seq:         len(out),
-				Text:        piece,
-				HeadingPath: path,
-				EmbedText:   path + "\n" + piece,
-			})
+		for _, span := range splitSpans(source[blockStart:blockEnd], size, overlap) {
+			start, end := blockStart+span[0], blockStart+span[1]
+			piece := string(source[start:end])
+			out = append(out, Chunk{Seq: len(out), Text: piece, HeadingPath: path, EmbedText: path + "\n" + piece, Start: start, End: end})
 		}
+		blockStart = -1
 	}
-
-	for _, raw := range strings.Split(text, "\n") {
-		line := strings.TrimSpace(raw)
-		if line == "" {
+	for pos := 0; pos < len(source); {
+		first := pos
+		for pos < len(source) && source[pos] != '\r' && source[pos] != '\n' {
+			pos++
+		}
+		end := pos
+		if pos < len(source) && source[pos] == '\r' {
+			pos++
+		}
+		if pos < len(source) && source[pos] == '\n' {
+			pos++
+		}
+		for first < end && unicode.IsSpace(source[first]) {
+			first++
+		}
+		for end > first && unicode.IsSpace(source[end-1]) {
+			end--
+		}
+		if first == end {
 			flush()
 			continue
 		}
-		if h, ok := parseHeading(line); ok {
+		if h, ok := parseHeading(string(source[first:end])); ok {
 			flush()
 			for len(stack) > 0 && stack[len(stack)-1].level >= h.level {
 				stack = stack[:len(stack)-1]
@@ -79,10 +88,13 @@ func SplitDocument(title, content string, size, overlap int) []Chunk {
 			stack = append(stack, h)
 			continue
 		}
-		if len(buf) > 0 && runeLen(strings.Join(buf, "\n"))+runeLen(line)+1 > size {
+		if blockStart >= 0 && end-blockStart > size {
 			flush()
 		}
-		buf = append(buf, line)
+		if blockStart < 0 {
+			blockStart = first
+		}
+		blockEnd = end
 	}
 	flush()
 	return out
@@ -173,12 +185,8 @@ func isCJKNumeral(r rune) bool {
 	return strings.ContainsRune("一二三四五六七八九十百零", r)
 }
 
-func splitBody(body string, size, overlap int) []string {
-	r := []rune(body)
-	if len(r) <= size {
-		return []string{body}
-	}
-	var out []string
+func splitSpans(r []rune, size, overlap int) [][2]int {
+	var out [][2]int
 	start := 0
 	for start < len(r) {
 		end := start + size
@@ -196,8 +204,15 @@ func splitBody(body string, size, overlap int) []string {
 				end = cut
 			}
 		}
-		if piece := strings.TrimSpace(string(r[start:end])); piece != "" {
-			out = append(out, piece)
+		left, right := start, end
+		for left < right && unicode.IsSpace(r[left]) {
+			left++
+		}
+		for right > left && unicode.IsSpace(r[right-1]) {
+			right--
+		}
+		if left < right {
+			out = append(out, [2]int{left, right})
 		}
 		if end == len(r) {
 			break

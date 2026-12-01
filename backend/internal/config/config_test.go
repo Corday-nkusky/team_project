@@ -23,6 +23,21 @@ func setBaseEnv(t *testing.T) {
 	t.Setenv("LLM_EMBED_MODEL", "")
 }
 
+func TestH5OriginsRequireExactHTTPOrigins(t *testing.T) {
+	setBaseEnv(t)
+	t.Setenv("H5_ALLOWED_ORIGINS", "https://h5.example/, http://localhost:18082")
+	cfg, err := Load()
+	if err != nil || len(cfg.H5Origins) != 2 || !cfg.H5Origins["https://h5.example"] || !cfg.H5Origins["http://localhost:18082"] {
+		t.Fatal("CD2.3 invalid origin normalization")
+	}
+	for _, input := range []string{"*", "null", "https://*.example", "https://user@h5.example", "https://h5.example/path", "https://h5.example?q", "https://h5.example/#"} {
+		t.Setenv("H5_ALLOWED_ORIGINS", input)
+		if _, err := Load(); err == nil || !strings.Contains(err.Error(), "H5_ALLOWED_ORIGINS") {
+			t.Fatal("CD2.3 invalid origin accepted")
+		}
+	}
+}
+
 func TestLoadValid(t *testing.T) {
 	setBaseEnv(t)
 	cfg, err := Load()

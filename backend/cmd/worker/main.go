@@ -56,6 +56,7 @@ func main() {
 	svc := qa.New(st, vec, model, cfg.TopK, cfg.ChunkSize, cfg.ChunkOverlap,
 		cfg.MinKeywordCoverage, cfg.MinVectorScore)
 
+	go svc.RunGrades(ctx, cfg.WorkerPoll)
 	w := indexer.New(st, svc, indexer.FromConfig(cfg))
 	slog.Info("worker_ready", "version", version, "llm_enabled", model.Enabled())
 	if err := w.Run(ctx); err != nil {

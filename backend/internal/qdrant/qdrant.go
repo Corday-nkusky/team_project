@@ -135,12 +135,22 @@ func (c *Client) DeleteByMaterial(ctx context.Context, collection string, materi
 
 // Search 在指定班级范围内做向量检索。
 func (c *Client) Search(ctx context.Context, collection string, vector []float32, classID int64, limit int) ([]ScoredPoint, error) {
+	return c.SearchScope(ctx, collection, vector, classID, limit, nil)
+}
+func (c *Client) SearchScope(ctx context.Context, collection string, vector []float32, classID int64, limit int, materials []int64) ([]ScoredPoint, error) {
+	must := []any{matchKey("class_id", classID)}
+	if materials != nil {
+		if len(materials) == 0 {
+			return nil, nil
+		}
+		must = append(must, map[string]any{"key": "material_id", "match": map[string]any{"any": materials}})
+	}
 	body := map[string]any{
 		"vector":       vector,
 		"limit":        limit,
 		"with_payload": true,
 		"filter": map[string]any{
-			"must": []any{matchKey("class_id", classID)},
+			"must": must,
 		},
 	}
 	raw, err := c.do(ctx, http.MethodPost, "/collections/"+collection+"/points/search", body)

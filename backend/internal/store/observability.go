@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"fmt"
+	"time"
 )
 
 // AuditEvent 是只增不改的操作留痕。技能、用量、耗时与对象字段为后续 additive migration；
@@ -48,10 +49,28 @@ func (s *Store) WriteAuditEvent(ctx context.Context, in AuditEvent) error {
 
 // ListAuditEvents 只查询本班记录，id 是唯一 tiebreaker。
 func (s *Store) ListAuditEvents(ctx context.Context, classID int64, limit int) ([]AuditEvent, error) {
+	return s.FilterAudit(ctx, classID, limit, 0, time.Time{}, time.Time{})
+}
+func (s *Store) FilterAudit(ctx context.Context, classID int64, limit int, actor int64, from, to time.Time) ([]AuditEvent, error) {
+	filters := "class_id=?"
+	args := []any{classID}
+	if actor > 0 {
+		filters += " AND actor_id=?"
+		args = append(args, actor)
+	}
+	if !from.IsZero() {
+		filters += " AND created_at>=?"
+		args = append(args, from.UTC())
+	}
+	if !to.IsZero() {
+		filters += " AND created_at<=?"
+		args = append(args, to.UTC())
+	}
+	args = append(args, limit)
 	rows, err := s.DB.QueryContext(ctx, `
-		SELECT id,actor_id,actor_name,class_id,action,result,detail,skill_name,usage_count,
+    SELECT id,actor_id,actor_name,class_id,action,result,detail,skill_name,usage_count,
 		       duration_ms,object_type,object_id,DATE_FORMAT(created_at,'%Y-%m-%dT%H:%i:%sZ')
-		  FROM audit_logs WHERE class_id=? ORDER BY id DESC LIMIT ?`, classID, limit)
+		  FROM audit_logs WHERE `+filters+` ORDER BY id DESC LIMIT ?`, args...)
 	if err != nil {
 		return nil, fmt.Errorf("查询本班操作留痕失败: %w", err)
 	}
@@ -84,9 +103,9 @@ func (s *Store) ObserveSkills(ctx context.Context, classID int64) ([]SkillObserv
 	rows, err := s.DB.QueryContext(ctx, `
 		SELECT CASE WHEN skill_name='' THEN '基础问答' ELSE skill_name END AS skill,
 		       COUNT(*) AS calls,
-		       SUM(CASE WHEN result<>'ok' AND detail<>'no_evidence' THEN 1 ELSE 0 END) AS errors,
+		       SUM(CASE WHEN result NOT IN ('ok','skipped','succeeded') AND detail<>'no_evidence' THEN 1 ELSE 0 END) AS errors,
 		       COALESCE(SUM(usage_count),0) AS usage_count
-		  FROM audit_logs WHERE class_id=? AND action='ask'
+		  FROM audit_logs WHERE class_id=? AND action IN ('ask','agent_turn','practice_grade','mistake_hint')
 		 GROUP BY CASE WHEN skill_name='' THEN '基础问答' ELSE skill_name END
 		 ORDER BY skill`, classID)
 	if err != nil {
@@ -111,13 +130,39 @@ func (s *Store) ObserveSkills(ctx context.Context, classID int64) ([]SkillObserv
 func (s *Store) QueueDepth(ctx context.Context, classID int64) (int64, error) {
 	var depth int64
 	err := s.DB.QueryRowContext(ctx, `
-		SELECT COUNT(*) FROM index_tasks WHERE class_id=? AND status IN ('pending','running')`, classID).Scan(&depth)
+		SELECT (SELECT COUNT(*) FROM index_tasks WHERE class_id=? AND status IN ('pending','running')) + (SELECT COUNT(*) FROM practice_grading_jobs WHERE class_id=? AND status IN ('pending','running'))`, classID, classID).Scan(&depth)
 	if err != nil {
 		return 0, fmt.Errorf("查询本班队列深度失败: %w", err)
 	}
 	return depth, nil
 }
 
+type SkillBucket struct {
+	Hour  string `json:"hour"`
+	Kind  string `json:"kind"`
+	Calls int    `json:"calls"`
+}
+
+func (s *Store) SkillTimeline(ctx context.Context, classID int64) ([]SkillBucket, error) {
+	rows, err := s.DB.QueryContext(ctx, `SELECT DATE_FORMAT(created_at,'%Y-%m-%dT%H:00:00Z') AS hour,
+ CASE WHEN action IN ('ask','agent_turn') THEN 'solve_hint' ELSE action END AS kind,COUNT(*)
+ FROM audit_logs WHERE class_id=? AND created_at>=UTC_TIMESTAMP()-INTERVAL 24 HOUR
+ AND ((action IN ('ask','agent_turn') AND skill_name<>'' AND skill_name<>'基础问答') OR action IN ('practice_grade','mistake_hint'))
+ AND result<>'skipped' GROUP BY hour,kind ORDER BY hour,kind`, classID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []SkillBucket{}
+	for rows.Next() {
+		var b SkillBucket
+		if err := rows.Scan(&b.Hour, &b.Kind, &b.Calls); err != nil {
+			return nil, err
+		}
+		out = append(out, b)
+	}
+	return out, rows.Err()
+}
 func clipRunes(value string, limit int) string {
 	r := []rune(value)
 	if len(r) <= limit {

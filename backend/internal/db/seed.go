@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"os"
+	"strings"
 
 	"golang.org/x/crypto/bcrypt"
 )
@@ -53,9 +55,22 @@ func Seed(ctx context.Context, conn *sql.DB) error {
 		classIDs[name] = id
 	}
 
+	public := os.Getenv("PUBLIC_INSTANCE") == "true"
 	for _, u := range seedUsers {
-		var existing int64
-		err := tx.QueryRowContext(ctx, `SELECT id FROM users WHERE username = ?`, u.username).Scan(&existing)
+		devPassword := u.password
+		if public {
+			key := "CAMPUS_" + strings.ToUpper(u.username) + "_PASSWORD"
+			password := os.Getenv(key)
+			if len(password) < 16 {
+				return fmt.Errorf("invalid %s", key)
+			}
+			if len(password) > 72 {
+				return fmt.Errorf("invalid %s", key)
+			}
+			u.password = password
+		}
+		var existingHash string
+		err := tx.QueryRowContext(ctx, `SELECT password_hash FROM users WHERE username = ?`, u.username).Scan(&existingHash)
 		switch {
 		case err == sql.ErrNoRows:
 			hash, herr := bcrypt.GenerateFromPassword([]byte(u.password), bcrypt.DefaultCost)
@@ -69,6 +84,8 @@ func Seed(ctx context.Context, conn *sql.DB) error {
 			}
 		case err != nil:
 			return fmt.Errorf("种子：查询用户 %q 失败: %w", u.username, err)
+		case public && bcrypt.CompareHashAndPassword([]byte(existingHash), []byte(devPassword)) == nil:
+			return fmt.Errorf("public instance requires a fresh volume or rotated account %s", u.username)
 		}
 	}
 

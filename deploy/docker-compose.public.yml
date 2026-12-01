@@ -1,0 +1,30 @@
+# On a reviewed revision, use a fresh production volume and a domain pointing at this server.
+services:
+  mysql:
+    ports: !reset []
+  backend:
+    ports: !reset []
+    environment:
+      PUBLIC_INSTANCE: "true"
+      CAMPUS_TEACHER1_PASSWORD: ${CAMPUS_TEACHER1_PASSWORD:?required}
+      CAMPUS_TEACHER2_PASSWORD: ${CAMPUS_TEACHER2_PASSWORD:?required}
+      CAMPUS_STUDENT1_PASSWORD: ${CAMPUS_STUDENT1_PASSWORD:?required}
+      CAMPUS_STUDENT2_PASSWORD: ${CAMPUS_STUDENT2_PASSWORD:?required}
+  proxy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    environment:
+      CAMPUS_DOMAIN: ${CAMPUS_DOMAIN:?required}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - campus_tls:/data
+      - campus_proxy_config:/config
+volumes:
+  campus_tls:
+  campus_proxy_config:

@@ -66,3 +66,7 @@ go test -tags=mysqlintegration ./internal/store -run '^TestUploadRollbackAndRetr
 集合按嵌入空间隔离，无数据库迁移。切片写入、当前集合内向量重建和材料 ready 沿用原有任务流程。维度检查先于删除和写入，迁移期间保留旧空间向量，查询只用当前空间及本班 ready 切片。
 
 同日范围调整撤回集合拆分，保留原集合、维度检查和索引事务边界。沿用现有嵌入配置升级时，存量向量可直接使用。
+
+## 2026-12-01 随堂作业与助手
+
+在空的临时 MySQL 库对批改任务表施加拒写约束，交卷失败后答卷数为零；解除约束再提交，全程一份答卷对应一个任务。旧凭证逐行加密及擦除明文在同一事务，重复迁移通过。 复跑方式见 [MySQL 用例](../backend/internal/store/course_mysql_test.go) 和 [API 实测](course-api.log)。

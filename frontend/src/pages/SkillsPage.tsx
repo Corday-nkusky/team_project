@@ -9,7 +9,7 @@ import Icon from '../components/Icon'
 type SubTab = 'skills' | 'servers' | 'calls'
 
 const emptyDraft = {
-  name: '解题引导', instruction: '先问学生卡在哪一步，再给一个提示，不直接给答案。',
+  name: '解题引导', kind: 'solve_hint', applies_when: '', instruction: '先问学生卡在哪一步，再给一个提示，不直接给答案。',
   enabled: true, tool_refs: '',
 }
 
@@ -51,9 +51,9 @@ export default function SkillsPage() {
     await saveSkill({
       id: editingId ?? undefined,
       name: draft.name.trim(),
-      kind: 'solve_hint',
+      kind: draft.kind,
       enabled: draft.enabled,
-      instruction: draft.instruction.trim(),
+      instruction: draft.instruction.trim(), applies_when: draft.applies_when.trim(),
       tool_refs: draft.tool_refs.split(/[,，\n]/).map((s) => s.trim()).filter(Boolean),
     })
     setDraft(emptyDraft)
@@ -64,7 +64,7 @@ export default function SkillsPage() {
   const editSkill = (sk: Skill) => {
     setEditingId(sk.id)
     setDraft({
-      name: sk.name, instruction: sk.instruction, enabled: sk.enabled,
+      name: sk.name, kind: sk.kind, applies_when: sk.applies_when ?? '', instruction: sk.instruction, enabled: sk.enabled,
       tool_refs: sk.tool_refs.join(', '),
     })
   }
@@ -93,7 +93,7 @@ export default function SkillsPage() {
   return (
     <div className="skills-page">
       <div className="skills-tabs" role="tablist">
-        {([['skills', '解题引导技能'], ['servers', 'MCP 工具服务'], ['calls', '调用记录']] as const).map(([id, label]) => (
+        {([['skills', '教学技能'], ['servers', 'MCP 工具服务'], ['calls', '调用记录']] as const).map(([id, label]) => (
           <button key={id} role="tab" aria-selected={sub === id}
             className={sub === id ? 'active' : ''} onClick={() => setSub(id)}>{label}</button>
         ))}
@@ -104,8 +104,10 @@ export default function SkillsPage() {
       {sub === 'skills' && (
         <div className="skills-grid">
           <section className="skills-form">
-            <h3>{editingId ? '编辑技能' : '新建解题引导技能'}</h3>
+            <h3>{editingId ? '编辑技能' : '新建教学技能'}</h3>
             <label>名称<input value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} /></label>
+            <label>技能用途<select value={draft.kind} onChange={e => setDraft({ ...draft, kind: e.target.value })}><option value="solve_hint">解题引导</option><option value="practice_grade">作业批改</option><option value="mistake_hint">错题讲解</option></select></label>
+            <label>适用条件<input value={draft.applies_when} placeholder="如：换算单位、分步提示" onChange={e => setDraft({ ...draft, applies_when: e.target.value })} /></label>
             <label>引导提示词<textarea rows={5} value={draft.instruction}
               onChange={(e) => setDraft({ ...draft, instruction: e.target.value })} /></label>
             <label>工具引用（逗号分隔，如 formula_hint@campus-tools）
@@ -196,7 +198,7 @@ export default function SkillsPage() {
                 <span className={`tag ${c.result === 'ok' ? 'on' : 'off'}`}>
                   {c.result === 'ok' ? '成功' : c.result === 'denied' ? '被拒' : '出错'}
                 </span>
-                <span className="version">第 {c.round} 轮 · {c.created_at}</span>
+                <span className="version">{c.turn_id ? `消息 #${c.turn_id} · ` : ''}工具第 {c.round} 轮 · {c.created_at}</span>
               </header>
               <p>{c.actor_name}{c.conversation_id ? ` · 会话 ${c.conversation_id}` : ''}{c.detail ? ` · ${c.detail}` : ''}</p>
             </article>

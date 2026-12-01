@@ -2,6 +2,17 @@ import { useCallback, useEffect, useState } from 'react'
 import { getObservability, type Observability } from '../api'
 import Icon from '../components/Icon'
 
+function SkillTimeline({data}: { data: Observability }) {
+  const end=Math.floor(new Date(data.generated_at).getTime()/3600000)
+  const slots=Array.from({length:24},(_,i)=>new Date((end-23+i)*3600000).toISOString().replace('.000',''))
+  const lines=[['solve_hint','解题引导','#286650'],['practice_grade','作业批改','#5869ab'],['mistake_hint','错题讲解','#b2612d']]
+  const samples=new Map((data.series??[]).map(row=>[row.kind+'@'+row.hour,row.calls]))
+  const high=Math.max(1,...(data.series??[]).map(row=>row.calls))
+  return <section className="obs-card"><h2>最近 24 小时技能调用</h2><svg viewBox="0 0 480 110" role="img" aria-label="本班三个技能每小时的实际调用次数">
+    <path d="M10 10V90H470" fill="none" stroke="#c0c9c2"/>{lines.map(([id,name,color])=><polyline key={id} fill="none" stroke={color} strokeWidth="2.5" points={slots.map((h,i)=>[10+i*20,90-75*(samples.get(id+'@'+h)??0)/high].join(',')).join(' ')}><title>{name}</title></polyline>)}</svg>
+    <small>{new Date(slots[0]).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})} 至 {new Date(slots[23]).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})} · 峰值 {high===1 && !samples.size ? 0 : high} 次／小时</small>
+    <div>{lines.map(([k,n,c])=><span key={k} style={{color:c,marginRight:'1em'}}>{n} {slots.reduce((sum,h)=>sum+(samples.get(k+'@'+h)??0),0)} 次</span>)}</div></section>
+}
 export default function ObservabilityPage() {
   const [data, setData] = useState<Observability | null>(null)
   const [loading, setLoading] = useState(true)
@@ -54,6 +65,7 @@ export default function ObservabilityPage() {
         </div>
       )}
 
+      {data && <SkillTimeline data={data} />}
       <div className="obs-grid">
         <section className="obs-card">
           <header><span className="section-icon"><Icon name="spark" size={19} /></span><div><h2>技能调用量</h2><p>按生效技能分线，含基础问答</p></div></header>
@@ -77,7 +89,7 @@ export default function ObservabilityPage() {
 
         <section className="obs-card obs-requests">
           <header><span className="section-icon"><Icon name="clock" size={19} /></span><div><h2>接口 P95 与队列深度</h2><p>每路由最近 256 个进程内样本</p></div></header>
-          <div className="queue-depth"><span>本班索引队列</span><strong>{data?.queue_depth ?? 0}</strong><small>pending + running</small></div>
+          <div className="queue-depth"><span>本班索引与批改队列</span><strong>{data?.queue_depth ?? 0}</strong><small>pending + running</small></div>
           {requests.length === 0 ? <p className="empty">本进程尚无请求样本。</p> : requests.map((item) => (
             <div className="obs-request-row" key={item.route}>
               <div><code>{item.route}</code><span>{item.calls} 次 · {item.errors} 个服务错误</span></div>

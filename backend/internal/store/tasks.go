@@ -96,6 +96,10 @@ func clipError(s string) string {
 // 同一内容重复提交时由唯一约束复用已有材料与任务，不产生第二份结果。
 func (s *Store) CreateMaterialWithTask(ctx context.Context, classID, ownerID int64,
 	title, content, requestID string) (materialID int64, taskID string, err error) {
+	return s.CreateMaterialWithOriginal(ctx, classID, ownerID, title, content, requestID, nil)
+}
+
+func (s *Store) CreateMaterialWithOriginal(ctx context.Context, classID, ownerID int64, title, content, requestID string, original *MaterialFile) (materialID int64, taskID string, err error) {
 	hash := ContentHash(title, content)
 	idem := UploadIdempotencyKey(classID, hash)
 
@@ -117,6 +121,9 @@ func (s *Store) CreateMaterialWithTask(ctx context.Context, classID, ownerID int
 		return 0, "", fmt.Errorf("读取材料 id 失败: %w", err)
 	}
 
+	if err = saveOriginal(ctx, tx, classID, materialID, original); err != nil {
+		return 0, "", err
+	}
 	generated := newTaskID()
 	res, err = tx.ExecContext(ctx, `
 		INSERT INTO index_tasks (task_id, class_id, material_id, kind, status, idempotency_key, request_id)

@@ -101,3 +101,9 @@
 - LG3：`TestAskDegradesBeforeFirstDelta` 核对 SSE 降级状态，`node --test scripts/verify-llm.test.mjs` 核对向量命中、不可用及仅词面引用的验收结果。
 - LG2：`TestRetrieveUsesExistingVectorCollection` 核对原集合的向量引用与向量失败后的词面降级；`TestEnsureCollectionRejectsDimensionMismatch` 核对原集合维度冲突。
 - LG5：`TestGatewayErrorsExcludeUpstreamBody` 核对 401/403/429/500 的错误脱敏和错误类别；`node --test scripts/check-secrets.test.mjs` 核对合成凭据被拒绝且不回显。
+
+## 2026-12-01 CampusClaw 延伸验收
+
+CD2.3 对照 `TestH5OriginsKeepBusinessAuthentication`、`apitest/cases/api/me/GET.py` 和 `python scripts/verify-course-ui.py --h5-cross-origin` 的浏览器实测。
+
+MR3、KS1、TA1、H4、MC6、MP1–MP4、SK3 与 CD1–CD3 的场景、对应接口、失败路径、执行记录及外部确认状态见[验收矩阵](../reports/course-acceptance-2026-12-01.md)。
