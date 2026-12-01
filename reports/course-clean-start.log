@@ -1,0 +1,10 @@
+2026-12-01 干净目录复现（Codex 自动实测）
+git clone --no-hardlinks --single-branch --branch codex/course-acceptance-dec01 <本机仓库> <全新目录>
+git rev-parse --short=12 HEAD -> 360571b93b70
+启动前断言：git 克隆中不存在 deploy/.env。独立项目与新数据卷；应用使用回环 18084、MySQL 25306，以避开同机其他实例。
+node scripts/up.mjs -> exit 0
+就绪：version=360571b93b70 time=2026-12-01T15:00:28Z deps={"mysql":"ok","qdrant":"ok"}
+GET /health -> HTTP 200，模型未配置，MySQL 与 Qdrant 均健康。
+CORS_TEST_ORIGIN=http://localhost:18082 python apitest/run_all.py -> exit 0
+生成时间：2026-12-01T23:00:35 · 通过 159/159 · 目标 http://127.0.0.1:18084
+克隆含根目录六节报告、视频、OpenAPI 和五分钟讲稿。

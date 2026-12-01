@@ -25,11 +25,17 @@
 
 ### 隔离故障与恢复的实测
 
-在专用项目执行 `python scripts/verify-practice-queue.py --project campusclaw-material-qa`。停止消费者时 12 次重复交卷均返回同一回执，提交 P95 为 13.6 ms。恢复后依次观测到 pending、running、succeeded；数据库仅一份答卷，成功批改一条，模型执行耗时 6611 ms。另有逐轮断网关与禁用技能对照。[队列实测](course-practice-queue.log)
+在专用项目执行 `python scripts/verify-practice-queue.py --project campusclaw-material-qa`。停止消费者时 12 次重复交卷均返回同一回执，提交 P95 为 13.6 ms。恢复后依次观测到 pending、running、succeeded；数据库仅一份答卷，成功批改一条，模型执行耗时 6611 ms。另在干净副本仅让批改消费者的模型网关不可达，真实 MySQL 记为 3 次尝试后 failed，原答保留、机器分为空，学生随后能看到教师接手的 6 分。[队列实测](course-practice-queue.log) · [网关持续故障](course-grading-outage.log)
 
 另在同一个专用项目运行 `python scripts/verify-search-recovery.py --project campusclaw-material-qa`。正常和恢复阶段的六次检索均命中本次讲义，暂停时关键字仍能命中，向量及混合均明确返回 503。[九次原始结果](course-search-recovery.log)
 
 API 文档覆盖 36 个路径、44 个方法。每个方法在 apitest/cases 下均有与 URL、HTTP 方法相符的脚本。Swagger 的 JS/CSS 随运行镜像打包，登录后可在同源页面直接试调。[接口规范](../frontend/public/openapi.json)
+
+### 从提交版换目录启动
+
+对 `360571b93b70` 做了独立本地克隆。克隆没有 `deploy/.env`，使用新数据库卷和单独端口，执行 `node scripts/up.mjs` 后 `/health` 为 200，两项依赖就绪，并返回同一提交号。这个零密钥实例的 159 个 HTTP 断言全部通过。此轮由 Codex 自动执行，评审签字留给实际复验的组员。[干净环境原始记录](course-clean-start.log)
+
+本机另留有一个干净的实验课演示班，访问 `http://127.0.0.1:18086`。两份讲义带可下载原件，一道作业可提交，另一份真实初评并由教师复核为 2 分的示例可订正。学生会话可从“校准三次”的回答返回原文。[演示班核验](course-demo-class.log)
 
 ## 外部验收进度
 

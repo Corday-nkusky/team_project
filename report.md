@@ -22,7 +22,7 @@
 
 ## 5. 门禁与演示
 
-启动项目后，在仓库根目录依次运行 `node scripts/make-check.mjs` 和 `node scripts/make-check.mjs security`，对应 CI 的 `make check` 与 `make check-security`。真实模型接口测试 165/165，无网关对照 159/159，浏览器回归 62/62，材料评测 15/15。演示包含实际命令输出、教师选段出题、学生检索及连续会话、异步交卷、教师改分、学生订正和手机视口换班 404。[门禁先红后绿](reports/gate-red-green.md) · [本轮验收](reports/course-acceptance-2026-12-01.md) · [视频](reports/campusclaw-demo.mp4)
+启动项目后，在仓库根目录依次运行 `node scripts/make-check.mjs` 和 `node scripts/make-check.mjs security`，对应 CI 的 `make check` 与 `make check-security`。真实模型接口测试 165/165，无网关对照 159/159，浏览器回归 62/62，材料评测 15/15。演示包含实际命令输出、教师选段出题、学生检索及连续会话、异步交卷、教师改分、学生订正和手机视口换班 404。[干净目录一键启动](reports/course-clean-start.log) · [门禁先红后绿](reports/gate-red-green.md) · [本轮验收](reports/course-acceptance-2026-12-01.md) · [视频](reports/campusclaw-demo.mp4)
 
 ## 6. 复盘
 

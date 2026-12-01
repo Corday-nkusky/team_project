@@ -84,7 +84,7 @@
 | MC4.1–MC4.2 调用记录 | `TestListMCPCallsInvalidLimit`、`TestMCPCallsHaveFiveFields`、`TestStudentCannotListMCPCalls` |
 | MC5.1–MC5.2 Swagger/apitest | `/swagger.html` + `/openapi.json`（16 路径）；`python -m py_compile` 全通过 |
 
-## 缺口（诚实）
+## 早期验收记录（11 月基线）
 
 - LW1–LW4：本轮未重跑学习工作台用例（无改动），沿用历史 change 的实测记录。
 - 浏览器端 XSS 判定（看页面源码）与 CSRF SameSite 确认：未做真机截图，见 `reports/security-fix-log.md` SEC-08 黄判。
@@ -104,6 +104,51 @@
 
 ## 2026-12-01 CampusClaw 延伸验收
 
-CD2.3 对照 `TestH5OriginsKeepBusinessAuthentication`、`apitest/cases/api/me/GET.py` 和 `python scripts/verify-course-ui.py --h5-cross-origin` 的浏览器实测。
+下表列出本轮三个变更的每个场景。接口脚本在 `python apitest/run_all.py` 中执行，带 mysqlintegration 的用例使用一次性 MySQL。结果和外部验收状态见[课程验收记录](../reports/course-acceptance-2026-12-01.md)。
 
-MR3、KS1、TA1、H4、MC6、MP1–MP4、SK3 与 CD1–CD3 的场景、对应接口、失败路径、执行记录及外部确认状态见[验收矩阵](../reports/course-acceptance-2026-12-01.md)。
+| 场景 | 可观察结果 | 自动化断言 |
+| --- | --- | --- |
+| MR3.1 | 下载得到上传时的文件名、字节与摘要 | [原件接口][files]、[Chrome T9c][browser] |
+| MR3.2 | 历史材料只有正文，未认证 401、错误配对及跨班 404 | [原件接口][files] |
+| MR3.3 | 相同原件去重、同正文不同 PDF 各自保留，失败写入整笔回滚 | [原件接口][files]、[MySQL 事务][mysql] |
+| KS1.1 | 三种检索都能从字符区间还原引用，关键字零嵌入，默认与混合顺序一致 | [搜索接口][files]、[检索测试](../backend/internal/qa/qa_test.go)、[字符定位](../backend/internal/retrieval/offset_test.go) |
+| KS1.2 | 非法模式 400，暂停向量库时仅关键字可用，恢复后三项成功 | [搜索接口][files]、[恢复实验](../scripts/verify-search-recovery.py) |
+| KS1.3 | 外班独有词与伪造班号均无命中 | [搜索接口][files] |
+| TA1.1 | 学生只见启用助手的名称和编号，禁用后不能新建 | [会话接口][threads]、[配置页状态][browser] |
+| TA1.2 | 角色、绑定材料及启用条件决定本轮提示和引用，同分取较小编号 | [技能选择](../backend/internal/skill/agent_test.go)、[限定范围问答][threads] |
+| TA1.3 | 学生不能写，混入外班材料时仍保留原配置 | [配置拒绝路径][threads] |
+| H4.1 | 两段会话同句追问分别答 3 次和 7 次，刷新可续问 | [接口][threads]、[双会话浏览器][live] |
+| H4.2 | 同班他人和外班读写都是 404，停用助手仅可回看 | [会话接口][threads] |
+| H4.3 | 撤回绑定后回复无讲义引用，固定拒答与一般协助各自符合入口语义 | [会话接口][threads]、[15 题评测](../scripts/evaluate-qa.mjs) |
+| H4.4 | 同标识重试只存一轮，中断后的旧执行者不能写回 | [会话接口][threads]、[MySQL 会话租约][mysql] |
+| H4.5 | 原单次接口及旧的个人记录可读并保留来源 | [历史与 done 事件](../backend/internal/httpapi/conversations_test.go)、[引用回看][browser] |
+| MC6.1 | 真实模型在同一候选集可零调用、换算 2 m 为 200 cm 或调用分步引导 | [实际模型与工具][tools] |
+| MC6.2 | 同轮多个调用、下一轮读回工具结果，达到轮次或调用预算后停止 | [可控工具循环][loop]、[宿主预算](../backend/internal/mcpclient/host_test.go) |
+| MC6.3 | 非法参数及断开服务被拒，真正发出但失败的调用记 error | [可控工具循环][loop]、[断开实测][tools] |
+| MC6.4 | SSE、学生轮次和教师记录一致，学生禁止回查 | [真实留痕][tools]、[三态记录][loop]、[角色与资源范围](../backend/internal/httpapi/mcp_test.go) |
+| MP1.1 | 教师选段出题，学生读题含原文、不含私有评分要点 | [作业接口][practice] |
+| MP1.2 | 学生出题 403，外班原文 404，无效选段和截止时间 400 | [出题负例][practice] |
+| MP2.1 | 12 次并发重交返回同一答卷和任务 | [停消费者及恢复](../scripts/verify-practice-queue.py)、[提交接口][practice] |
+| MP2.2 | 截止后首次交卷和改写原答被拒，已受理答卷可重取，入队失败无残留 | [提交接口][practice]、[MySQL 故障注入][mysql] |
+| MP2.3 | 学生能看自己的答卷与任务，其他身份不能读取 | [逐资源授权][practice]、[MySQL 所有者检查][mysql] |
+| MP3.1 | 教师复核为 8 后，即便机器稍后给 4，有效分仍为 8 | [两种写入顺序][mysql]、[真实批改引文][practice] |
+| MP3.2 | 失效领取不能落分，无效分或伪造的讲义引用不能入库 | [领取与写回][mysql]、[初评校验](../backend/internal/qa/practice_test.go) |
+| MP3.3 | 旧版本、学生和外班改分分别被拒 | [复核权限与版本][practice] |
+| MP4.1 | 错因可回原文，原答、分数和订正可同时查看，私有标记不可见 | [订正与提示][practice]、[师生实际操作][live] |
+| MP4.2 | 他人不能代为订正，停用技能显示通用提示 | [作业负例][practice] |
+| SK3.1 | 问答、批改、提示分别记入对应技能，面板显示时间序列 | [问答路由][tools]、[作业与观测][practice]、[真实面板][live] |
+| SK3.2 | 无网关保留答卷且无机器分，失败与完成有明确状态 | [独立零密钥套件](../reports/course-ci-api.log)、[持续不可达三次重试](../reports/course-grading-outage.log)、[无效结果测试](../backend/internal/qa/practice_test.go) |
+| CD1.1 | 本班主页有真实数据和趋势，按成员与时间可回查，学生无权读审计 | [审计与观测][practice]、[师生主页][live] |
+| CD2.1 | 手机提交得到 202，轮询完成，换班访问原讲义 404 | [H5 四步][live]、[提交与领取](../scripts/verify-practice-queue.py) |
+| CD2.2 | 老凭证可重复迁移，换地址清除，篡改或错班解密失败 | [迁移实测][mysql]、[凭证校验](../backend/internal/store/credentials_test.go) |
+| CD2.3 | 获准页面预检 204、未登录仍为 401，其他来源、方法或头 403 | [跨域接口](../apitest/cases/api/me/GET.py)、[两来源真实浏览器][live] |
+| CD3.1 | 两条门禁有退出码，视频可完整播放，提交版可从新目录启动 | [录屏与门禁][live]、[全新目录](../reports/course-clean-start.log) |
+
+[files]: ../apitest/cases/api/materials/search/POST.py
+[browser]: ../scripts/e2e-ui.mjs
+[mysql]: ../backend/internal/store/course_mysql_test.go
+[threads]: ../apitest/cases/api/threads/messages/POST.py
+[live]: ../scripts/verify-course-ui.py
+[tools]: ../apitest/cases/api/ask/POST.py
+[loop]: ../backend/internal/httpapi/tool_loop_test.go
+[practice]: ../apitest/cases/api/practices/POST.py
