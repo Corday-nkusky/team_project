@@ -1,6 +1,6 @@
 ## 实现与验证
 
 - [x] 1. 调整助手目录及表单，修正复选框尺寸和关联标签。verify: 浏览器核查双主题创建/编辑、标签点击、长标题、320px 与桌面实际边界。
-  - 实测 2026-12-02。临时 vite 配置（端口 5174，验证后已删除）代理当前 HEAD 验收实例 18086；运行中的 8080 为旧 `campusclaw:dev` 镜像、无 `/api/agents` 路由，故未使用。`BASE=http://localhost:5174 node scripts/e2e-ui.mjs --agents-only` 共 16 项通过、0 失败，原始输出见 [reports/e2e-ui-agent-layout.log](../../../reports/e2e-ui-agent-layout.log)。覆盖：新建页空名称、默认启用、空名称禁止保存；点击讲义与技能名称切换对应复选框；创建后目录出现该助手且编辑页保留配置；切回新建恢复空态；选择助手回填配置；编辑态点击名称切换选项。桌面 1280px 复选框固定 17px、名称紧邻且长标题换行、目录与编辑区并排、两组选项并排、无横向溢出；320px 分组上下排列、文字在复选框旁换行、保存按钮可达、无横向溢出、键盘 Space 切换勾选且焦点保留。print 与 spectrum 双主题各测一遍。
+  - 实测 2026-12-02。临时 vite 配置（端口 5174，验证后已删除）代理当前 HEAD 验收实例 18086；运行中的 8080 为旧 `campusclaw:dev` 镜像、无 `/api/agents` 路由，故未使用。`BASE=http://localhost:5174 node scripts/e2e-ui.mjs --agents-only` 共 13 项通过、0 失败，原始输出见 [reports/e2e-ui-agent-layout.log](../../../reports/e2e-ui-agent-layout.log)。断言只读班级现有数据：选择真实助手核对编辑页配置，点击真实讲义与技能名称切换复选框；长标题仅作为页面内布局夹具注入讲义列表响应，不写库。桌面 1280px 复选框固定 17px、名称紧邻且长标题换行、目录与编辑区并排、两组选项并排、无横向溢出；320px 分组上下排列、文字在复选框旁换行、保存按钮可达、无横向溢出、键盘 Space 切换勾选且焦点保留。print 与 spectrum 双主题各测一遍。新建页空名称、默认启用、空名称禁止保存与切回新建恢复空态同样覆盖。验证前后核对数据库，材料、助手、技能、会话数量不变。
 - [x] 2. 构建并验证归档规约。verify: npm run build、node scripts/quality-gate.mjs、openspec validate --all --strict 退出 0。
   - 实测 2026-12-02。frontend `npm run build` 退出 0；`GO_BIN=D:/tools/go/bin/go.exe node scripts/quality-gate.mjs` 退出 0，输出「质量门禁全部通过。」；`npx @fission-ai/openspec@latest validate --all --strict` 共 18 项通过、0 失败。同环境复验主题套件 `--themes-only` 20 项通过、0 失败（[reports/e2e-ui-themes.log](../../../reports/e2e-ui-themes.log)）。
