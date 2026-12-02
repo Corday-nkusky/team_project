@@ -139,6 +139,8 @@
 | SK3.1 | 问答、批改、提示分别记入对应技能，面板显示时间序列 | [问答路由][tools]、[作业与观测][practice]、[真实面板][live] |
 | SK3.2 | 无网关保留答卷且无机器分，失败与完成有明确状态 | [独立零密钥套件](../reports/course-ci-api.log)、[持续不可达三次重试](../reports/course-grading-outage.log)、[无效结果测试](../backend/internal/qa/practice_test.go) |
 | CD1.1 | 本班主页有真实数据和趋势，按成员与时间可回查，学生无权读审计 | [审计与观测][practice]、[师生主页][live] |
+| LW5.1–LW5.4 | 师生即时切换主题，保留草稿与当前页面，刷新恢复，存储受限时降级，窄屏入口可用 | [真实浏览器主题断言](../scripts/theme-states.mjs) |
+| LW6.1–LW6.3 | 幽幽子封面、目次和内页使用指定的刊物样式，装饰图缺失时讲义入口仍可用 | [立绘校验与内页测试](../scripts/theme-states.mjs) |
 | CD2.1 | 手机提交得到 202，轮询完成，换班访问原讲义 404 | [H5 四步][live]、[提交与领取](../scripts/verify-practice-queue.py) |
 | CD2.2 | 老凭证可重复迁移，换地址清除，篡改或错班解密失败 | [迁移实测][mysql]、[凭证校验](../backend/internal/store/credentials_test.go) |
 | CD2.3 | 获准页面预检 204、未登录仍为 401，其他来源、方法或头 403 | [跨域接口](../apitest/cases/api/me/GET.py)、[两来源真实浏览器][live] |

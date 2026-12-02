@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { login, type User } from '../api'
 import Icon from '../components/Icon'
+import ThemeSettings from '../components/ThemeSettings'
 
 const DEMO: Array<{ label: string; username: string; password: string; role: string }> = [
   { label: '1 班教师', username: 'teacher1', password: 'teacher123', role: '上传与管理材料' },
@@ -47,6 +48,15 @@ export default function LoginPage({ onSignedIn }: { onSignedIn: (u: User) => voi
           </span>
         </div>
 
+        <div className="print-only edition-jacket">
+          <span className="jacket-fan" aria-hidden="true" />
+          <span className="jacket-portrait" aria-hidden="true" />
+          <div className="jacket-title">
+            <h1>白玉楼学事帖</h1>
+            <p>班级讲义与材料问答</p>
+          </div>
+          <small className="jacket-credit">西行寺幽幽子　／　alphes 绘</small>
+        </div>
         <div className="story-copy">
           <span className="eyebrow">LEARN WITH EVIDENCE</span>
           <h1>让每一次提问，<br /><em>都有出处。</em></h1>
@@ -64,6 +74,7 @@ export default function LoginPage({ onSignedIn }: { onSignedIn: (u: User) => voi
 
       <main className="login-panel">
         <div className="login-form-wrap">
+          <div className="login-settings"><ThemeSettings /></div>
           <div className="login-heading">
             <span className="eyebrow">WELCOME BACK</span>
             <h2>登录 CampusClaw</h2>

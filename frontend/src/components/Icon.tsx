@@ -22,6 +22,7 @@ export type IconName =
   | 'user'
   | 'chevron'
   | 'close'
+  | 'settings'
 
 interface IconProps extends Omit<SVGProps<SVGSVGElement>, 'name'> {
   name: IconName
@@ -30,6 +31,12 @@ interface IconProps extends Omit<SVGProps<SVGSVGElement>, 'name'> {
 
 export default function Icon({ name, size = 20, ...props }: IconProps) {
   const paths: Record<IconName, React.ReactNode> = {
+    settings: (
+      <>
+        <path d="M4 7h5m4 0h7M4 17h9m4 0h3" />
+        <circle cx="11" cy="7" r="2" /><circle cx="15" cy="17" r="2" />
+      </>
+    ),
     logo: (
       <>
         <path d="M5 5.5 12 3l7 2.5v12L12 20l-7-2.5z" />

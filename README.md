@@ -6,6 +6,7 @@
 
 - 启动开发环境使用 `node scripts/up.mjs`。默认入口为 http://127.0.0.1:8080 ，手机轻量端为 `/h5.html`，交互文档为 `/swagger.html`。运行 `make check` 前先启动服务，可用 `BASE_URL` 指向专用验收实例。Windows 对应命令为 `node scripts/make-check.mjs` 与 `node scripts/make-check.mjs security`。
 - 当前功能、165 条真实接口断言与外部交付状态见 [课程验收记录](reports/course-acceptance-2026-12-01.md)。[演示视频](reports/campusclaw-demo.mp4) 与 [课程报告](report.md) 可直接打开。
+- 网页登录页和工作台右上角的「设置」可切换「放课后印刷部」与「光谱实验室」。主题按浏览器记忆，编辑中的问题和当前页面会保留。印刷部封面和设置缩略图使用首版概念稿中由 alphes 绘制的《东方绯想天》西行寺幽幽子立绘。[立绘出处](https://thwiki.cc/文件:西行寺幽幽子（绯想天立绘）.png)
 - 材料原件按原始文件做 SHA-256，并与材料、班级一起鉴权。老记录保留阅读能力。数据库增量迁移会补入旧切片的字符位置索引任务。
 - MCP 仅允许 `MCP_ALLOWED_ORIGINS` 中的服务地址，默认连接内置的 `http://mcp-server:8090`。可在本机环境配置至少 32 字节的 `MCP_CREDENTIAL_KEY`。未单独设置时，使用 JWT_SECRET 派生加密密钥。已有数据卷升级、备份和恢复时应保持加密密钥一致；旧的明文工具凭证在启动时迁移。
 

@@ -8,6 +8,7 @@
 // 退出码即判定：全部通过 0，任一失败 1。
 
 import { workspaceStates } from './workspace-states.mjs'
+import { themeStates } from './theme-states.mjs'
 import { spawn } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -228,6 +229,12 @@ async function main() {
       await send('DOM.enable')
       await send('Network.enable')
       await send('Page.bringToFront')
+      if (process.argv.includes('--themes-only')) {
+        await themeStates({ evaluate, send, base: BASE, ok })
+        console.log(`主题切换：${passed} 通过，${failed} 失败`)
+        process.exitCode = failed ? 1 : 0
+        return
+      }
 
       // 记录文件上传请求的 Content-Type，确认浏览器保留了 multipart boundary（B01）。
       let multipartCT = ''

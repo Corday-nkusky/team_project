@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { clearSession, getCurrentUser, logout, setUnauthorizedHandler, type User } from './api'
 import Icon, { type IconName } from './components/Icon'
+import ThemeSettings from './components/ThemeSettings'
 import LoginPage from './pages/LoginPage'
 import MaterialsPage from './pages/MaterialsPage'
 import ThreadsPage from './pages/ThreadsPage'
@@ -15,13 +16,13 @@ import AuditPage from './pages/AuditPage'
 
 const NAV: Array<{ id: Tab; label: string; icon: IconName }> = [
   { id: 'home', label: '班级主页', icon: 'class' },
-  { id: 'practices', label: '班级作业', icon: 'materials' },
-  { id: 'audit', label: '操作审计', icon: 'clock' },
+  { id: 'materials', label: '教学材料', icon: 'materials' },
   { id: 'ask', label: '提问问答', icon: 'ask' },
   { id: 'threads', label: '助手会话', icon: 'ask' },
+  { id: 'practices', label: '班级作业', icon: 'materials' },
   { id: 'agents', label: '助手配置', icon: 'shield' },
-  { id: 'materials', label: '教学材料', icon: 'materials' },
   { id: 'skills', label: '技能与工具', icon: 'shield' },
+  { id: 'audit', label: '操作审计', icon: 'clock' },
   { id: 'observability', label: '运行观测', icon: 'clock' },
 ]
 
@@ -82,7 +83,6 @@ export default function App() {
           </span>
         </div>
 
-        <div className="nav-caption">WORKSPACE</div>
         <nav className="main-nav" aria-label="主导航">
           {nav.map((item) => (
             <button
@@ -98,15 +98,8 @@ export default function App() {
           ))}
         </nav>
 
-        <div className="sidebar-note">
-          <Icon name="shield" size={21} />
-          <div>
-            <strong>答案有出处</strong>
-            <p>只检索本班材料，引用可回到原文。</p>
-          </div>
-        </div>
-
         <div className="sidebar-user">
+          <ThemeSettings />
           <div className="user-summary">
             <span className="avatar">{initial}</span>
             <span className="user-meta">
@@ -121,11 +114,15 @@ export default function App() {
         </div>
       </aside>
 
-      <main className="workspace-main">
+      <main className="workspace-main" data-section={activeTab}>
         <header className="workspace-header">
           <div className="page-heading">
             <span className="eyebrow">{heading[0]}</span>
-            <h1>{heading[1]}</h1>
+            <h1>{activeTab === 'home' ? <>
+              <span className="standard-home-title">{heading[1]}</span>
+              <span className="print-only journal-title">白玉楼学事帖</span>
+              <span className="print-only chapter-seal">班级主页</span>
+            </> : heading[1]}</h1>
             <p>{heading[2]}</p>
           </div>
           <div className="header-context">

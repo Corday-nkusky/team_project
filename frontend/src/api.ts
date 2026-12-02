@@ -147,9 +147,9 @@ export function getRefreshToken(): string | null {
 }
 
 export function getCurrentUser(): User | null {
-  const raw = localStorage.getItem(USER)
-  if (!raw) return null
   try {
+    const raw = localStorage.getItem(USER)
+    if (!raw) return null
     return JSON.parse(raw) as User
   } catch {
     return null
