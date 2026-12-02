@@ -8,6 +8,7 @@ import {
   type Material,
   type Skill,
 } from '../api'
+import './agents.css'
 
 const blank = (): Agent => ({
   id: 0,
@@ -74,37 +75,43 @@ export default function AgentsPage() {
       setBusy(false)
     }
   }
+  const groups = [
+    { key: 'material_ids', title: '可查的讲义', empty: '可先到教学材料页上传讲义。',
+      items: materials.map(m => ({ id: m.id, name: m.title })), selected: new Set(draft.material_ids) },
+    { key: 'skill_ids', title: '可用的技能', empty: '可在技能与工具页添加技能。',
+      items: skills.map(s => ({ id: s.id, name: s.name + (s.enabled ? '' : '（已停用）') })), selected: new Set(draft.skill_ids) },
+  ] as const
+
   return (
-    <div className="skills-grid qa-workspace">
-      <section className="skills-list">
-        <h2>本班助手</h2>
+    <div className="agent-config">
+      <section className="agent-directory" aria-labelledby="agent-directory-title">
+        <header className="agent-heading">
+          <h2 id="agent-directory-title">本班助手</h2>
+          <button type="button" className="ghost" disabled={busy} onClick={() => {
+            setDraft(blank())
+            setNotice('')
+          }}>新建助手</button>
+        </header>
         {loading && <p role="status">正在读取配置…</p>}
         {!loading && !agents.length && !error && (
           <p>还没有助手。填写配置即可创建第一个助手。</p>
         )}
-        {agents.map((a) => (
+        <div className="agent-directory-list">{agents.map((a) => (
           <button
             key={a.id}
-            className="qa-choice"
+            type="button"
+            className="agent-item"
+            disabled={busy}
             aria-pressed={a.id === draft.id}
             onClick={() => {
               setDraft(a)
               setNotice('')
             }}
           >
-            {a.name}
-            <small>{a.enabled ? '已启用' : '已停用'}</small>
+            <strong>{a.name}</strong>
+            <small className={a.enabled ? 'agent-on' : undefined}>{a.enabled ? '已启用' : '已停用'}</small>
           </button>
-        ))}
-        <button
-          className="ghost"
-          onClick={() => {
-            setDraft(blank())
-            setNotice('')
-          }}
-        >
-          新建助手
-        </button>
+        ))}</div>
         {error && (
           <p role="alert">
             {error}{' '}
@@ -114,18 +121,19 @@ export default function AgentsPage() {
           </p>
         )}
       </section>
-      <form className="skills-form" onSubmit={save}>
-        <h2>{draft.id ? '编辑助手' : '创建助手'}</h2>
-        <label>
+      <form className="agent-editor" onSubmit={save} aria-labelledby="agent-editor-title">
+        <header className="agent-heading"><h2 id="agent-editor-title">{draft.id ? '编辑助手' : '创建助手'}</h2></header>
+        <label className="agent-field">
           助手名称
           <input
+            type="text"
             required
             maxLength={64}
             value={draft.name}
             onChange={(e) => setDraft({ ...draft, name: e.target.value })}
           />
         </label>
-        <label>
+        <label className="agent-field">
           角色提示词
           <textarea
             rows={3}
@@ -137,42 +145,30 @@ export default function AgentsPage() {
             }
           />
         </label>
-        <fieldset>
-          <legend>可查的讲义</legend>
-          {!materials.length && <p>可先到教学材料页上传讲义。</p>}
-          {materials.map((m) => (
-            <label className="inline" key={m.id}>
-              <input
-                type="checkbox"
-                checked={draft.material_ids?.includes(m.id) ?? false}
-                onChange={() => toggle('material_ids', m.id)}
-              />
-              {m.title}
-            </label>
+        <div className="agent-bindings">
+          {groups.map(group => (
+            <fieldset className="agent-group" key={group.key}>
+              <legend>{group.title}</legend>
+              <div className="agent-options">
+                {!group.items.length && <p>{loading ? '读取中…' : error ? '暂未读取到选项。' : group.empty}</p>}
+                {group.items.map(item => (
+                  <label className="agent-check" key={item.id}>
+                    <input type="checkbox" checked={group.selected.has(item.id)} onChange={() => toggle(group.key, item.id)} />
+                    <span>{item.name}</span>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
           ))}
-        </fieldset>
-        <fieldset>
-          <legend>可用的技能</legend>
-          {!skills.length && <p>可在技能与工具页添加技能。</p>}
-          {skills.map((s) => (
-            <label className="inline" key={s.id}>
-              <input
-                type="checkbox"
-                checked={draft.skill_ids?.includes(s.id) ?? false}
-                onChange={() => toggle('skill_ids', s.id)}
-              />
-              {s.name}
-              {!s.enabled && '（已停用）'}
-            </label>
-          ))}
-        </fieldset>
-        <label className="inline">
+        </div>
+        <footer className="agent-footer">
+        <label className="agent-check">
           <input
             type="checkbox"
             checked={!!draft.enabled}
             onChange={(e) => setDraft({ ...draft, enabled: e.target.checked })}
           />
-          启用助手
+          <span>启用助手</span>
         </label>
         <button
           className="primary"
@@ -180,7 +176,8 @@ export default function AgentsPage() {
         >
           {busy ? '保存中…' : '保存助手'}
         </button>
-        {notice && <p role="status">{notice}</p>}
+        </footer>
+        {notice && <p role="status" className="agent-notice">{notice}</p>}
       </form>
     </div>
   )

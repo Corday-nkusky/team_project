@@ -1,0 +1,78 @@
+.agent-config {
+  display: grid;
+  grid-template-columns: minmax(230px, 0.65fr) minmax(0, 2fr);
+  gap: clamp(16px, 2vw, 30px);
+  align-items: start;
+}
+.agent-directory, .agent-editor {
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--corner);
+  background: var(--panel);
+  box-shadow: var(--shadow-sm);
+}
+.agent-directory { padding: 18px; }
+.agent-editor { padding: clamp(18px, 2vw, 30px); }
+.agent-heading {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  gap: 8px 12px; padding-bottom: 13px; border-bottom: 1px solid var(--border);
+}
+.agent-heading h2 { margin: 0; font: 700 21px/1.35 var(--display); color: var(--text); }
+.agent-heading .ghost { padding: 6px 11px; }
+.agent-directory-list { max-height: min(55vh, 36rem); overflow-y: auto; padding: 3px; margin: 8px -3px -3px; }
+.agent-item {
+  width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline;
+  gap: 6px 14px; padding: 12px 10px; text-align: left; color: var(--text);
+  font: inherit; background: transparent; border: 1px solid transparent;
+  border-bottom-color: var(--border); border-radius: min(6px, var(--corner));
+}
+.agent-item strong { font-size: 15px; overflow-wrap: anywhere; }
+.agent-item small { font-size: 12px; white-space: nowrap; color: var(--muted); }
+.agent-item small::before {
+  content: ''; display: inline-block; vertical-align: .12em;
+  width: 6px; height: 6px; border-radius: 50%; margin-inline-end: 5px; background: currentColor;
+}
+.agent-item .agent-on { color: var(--ok); }
+.agent-item:hover { background: var(--panel-soft); }
+.agent-item[aria-pressed="true"] { border-color: var(--border); border-left: 3px solid var(--brand); padding-left: 8px; background: var(--brand-weak); }
+.agent-editor { display: grid; gap: 18px; }
+.agent-field { display: grid; gap: 6px; color: var(--text); font-size: 14px; font-weight: 650; }
+.agent-field :is(input,textarea) {
+  min-width: 0; background: var(--panel); border-color: var(--border-strong); border-radius: min(8px, var(--corner));
+  padding: 9px 12px; font-size: 14px; font-weight: 400; line-height: 1.55;
+}
+.agent-field textarea { min-height: 82px; }
+.agent-bindings { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.agent-group {
+  min-width: 0; margin: 0; padding: 4px 10px 9px; border: 1px solid var(--border);
+  background: var(--panel-soft); border-radius: min(8px, var(--corner));
+}
+.agent-group legend { padding-inline: 5px; font-size: 14px; font-weight: 700; color: var(--text); }
+.agent-options { max-height: 15rem; overflow-y: auto; padding: 3px; }
+.agent-options p, .agent-directory p { color: var(--muted); font-size: 13px; line-height: 1.6; overflow-wrap: anywhere; }
+.agent-options p { margin: 8px 4px; }
+.agent-check {
+  display: grid; grid-template-columns: 17px minmax(0, 1fr); align-items: start; gap: 9px;
+  min-height: 38px; padding: 8px 5px; font-size: 14px; line-height: 22px; cursor: pointer; color: var(--text);
+}
+.agent-check input[type="checkbox"] {
+  inline-size: 17px; block-size: 17px; padding: 0; margin: 2.5px 0 0; accent-color: var(--brand); cursor: pointer;
+}
+.agent-check span { overflow-wrap: anywhere; }
+.agent-check:hover { background: var(--brand-weak); }
+.agent-footer { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; border-top: 1px solid var(--border); padding-top: 14px; }
+.agent-footer .primary { min-width: 7em; }
+.agent-notice { margin: 0; color: var(--ok); font-size: 14px; }
+[data-theme="print"] :is(.agent-directory,.agent-editor) { border-left: 4px double var(--paper-edge); background-color: #fdf6e7; }
+[data-theme="print"] .agent-heading { border-bottom: 3px double var(--paper-edge); }
+[data-theme="print"] .agent-heading h2 { font-family: var(--mincho); }
+@media (max-width: 940px) {
+  .agent-config { grid-template-columns: minmax(195px, .62fr) minmax(0, 1.5fr); }
+  .agent-bindings { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 700px) {
+  .agent-config { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .agent-directory, .agent-editor { padding: 16px; }
+  .agent-directory-list { max-height: 12rem; }
+  .agent-check { min-height: 44px; padding-block: 11px; }
+}

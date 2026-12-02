@@ -9,6 +9,7 @@
 
 import { workspaceStates } from './workspace-states.mjs'
 import { themeStates } from './theme-states.mjs'
+import { agentStates } from './agent-states.mjs'
 import { spawn } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -232,6 +233,12 @@ async function main() {
       if (process.argv.includes('--themes-only')) {
         await themeStates({ evaluate, send, base: BASE, ok })
         console.log(`主题切换：${passed} 通过，${failed} 失败`)
+        process.exitCode = failed ? 1 : 0
+        return
+      }
+      if (process.argv.includes('--agents-only')) {
+        await agentStates({ evaluate, send, base: BASE, ok })
+        console.log(`助手布局：${passed} 通过，${failed} 失败`)
         process.exitCode = failed ? 1 : 0
         return
       }

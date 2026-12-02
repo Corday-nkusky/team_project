@@ -141,6 +141,7 @@
 | CD1.1 | 本班主页有真实数据和趋势，按成员与时间可回查，学生无权读审计 | [审计与观测][practice]、[师生主页][live] |
 | LW5.1–LW5.4 | 师生即时切换主题，保留草稿与当前页面，刷新恢复，存储受限时降级，窄屏入口可用 | [真实浏览器主题断言](../scripts/theme-states.mjs) |
 | LW6.1–LW6.3 | 幽幽子封面、目次和内页使用指定的刊物样式，装饰图缺失时讲义入口仍可用 | [立绘校验与内页测试](../scripts/theme-states.mjs) |
+| LW7.1–LW7.2 | 助手目录与编辑表单层次清晰，复选框与名称紧邻，双主题及 320px 窄屏可键盘操作 | [真实浏览器助手布局断言](../scripts/agent-states.mjs)、[实测输出](../reports/e2e-ui-agent-layout.log) |
 | CD2.1 | 手机提交得到 202，轮询完成，换班访问原讲义 404 | [H5 四步][live]、[提交与领取](../scripts/verify-practice-queue.py) |
 | CD2.2 | 老凭证可重复迁移，换地址清除，篡改或错班解密失败 | [迁移实测][mysql]、[凭证校验](../backend/internal/store/credentials_test.go) |
 | CD2.3 | 获准页面预检 204、未登录仍为 401，其他来源、方法或头 403 | [跨域接口](../apitest/cases/api/me/GET.py)、[两来源真实浏览器][live] |

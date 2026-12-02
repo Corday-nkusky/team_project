@@ -177,7 +177,7 @@ svg { flex: 0 0 auto; }
 .login-form { display: flex; flex-direction: column; gap: 17px; }
 .field { min-width: 0; }
 .field label, .composer-label { display: block; margin: 0 0 7px; color: #52665f; font-size: 12px; font-weight: 600; }
-input, textarea {
+input:where(:not([type="checkbox"], [type="radio"])), textarea {
   width: 100%; border: 1px solid var(--border-strong); border-radius: 10px; background: #fff; color: var(--text);
   padding: 11px 13px; font-size: 14px; transition: border-color .18s, box-shadow .18s, background .18s;
 }
